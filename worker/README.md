@@ -72,7 +72,7 @@ login). Envelope selalu `{ok:true,...}` atau `{ok:false,error,kode}`.
 | `statusServer` | ✅ sama | `folderTerbuka` dihitung dari penanda sheet (bukan cek live Drive) |
 | `setModelUtama` | ✅ sama | Disimpan di sheet Pengaturan_Sistem |
 | `setupDatabase` (baru) | ✅ baru | Padanan `buatDatabase()` GAS — lengkapi/buat DB + folder (lihat bawah) |
-| Webhook Telegram (`update_id`, `SIMPAN`/`BATAL <drafId>`) | ✅ Batch 3 (2026-11-29) | Perintah /start /bantuan /status, teks, voice note (transkrip Gemini), foto/dokumen, draf KV 6 jam, pengingat tenggat H-3/H-1 via Cron Trigger harian 00:00 UTC |
+| Webhook Telegram (`update_id`, `SIMPAN`/`BATAL <drafId>`) | ✅ Batch 3 (2026-11-29) | Perintah /start /bantuan /status, teks, voice note (transkrip Gemini), foto/dokumen, draf KV 6 jam, pengingat tenggat H-3/H-1 via Cron Trigger harian 00:00 UTC, tombol inline ✅ Simpan / ❌ Batal (callback_query) |
 | Sajian aplikasi (`doGet` tanpa action → Index.html) | ❌ **tidak ada** | Worker hanya API JSON. PWA dibuka dari hosting mandirinya |
 
 **Aksi yang dipakai PWA hari ini** (jalur kritis, wajib lolos uji deploy):

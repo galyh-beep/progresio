@@ -1525,6 +1525,15 @@ async function ambilDraf_(env, id) {
 async function hapusDraf_(env, id) {
   if (env.PROGRESIO_KV) await env.PROGRESIO_KV.delete('draf:' + id);
 }
+/* Catat message_id pesan draf ke rekaman draf (KV), supaya SIMPAN/BATAL
+   lewat ketik juga bisa menutup tombol di pesan draf itu. */
+async function simpanPesanDraf_(env, id, pesanId) {
+  if (!env.PROGRESIO_KV || !pesanId) return;
+  const draf = await ambilDraf_(env, id);
+  if (!draf) return;
+  draf.pesanId = pesanId;
+  await env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
+}
 async function prosesJadiDraf_(env, payload) {
   payload = payload || {};
   const teks = bersihTeks_(payload.teks || payload.text, 4000);
@@ -1649,15 +1658,48 @@ async function unduhKeBerkas_(env, fileId, nama, mime) {
   for (let i = 0; i < bin.length; i++) s += String.fromCharCode(bin[i]);
   return { nama, mime, type: mime, base64: btoa(s) };
 }
-async function telegramKirim_(env, chatId, teks) {
+/* Kirim pesan Telegram. keyboard (opsional): larik baris tombol inline,
+   mis. [[{ text: '✅ Simpan', callback_data: 'SIMPAN:DRF-xxx' }]].
+   Mengembalikan message_id bila terkirim, false bila gagal. */
+async function telegramKirim_(env, chatId, teks, keyboard) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '');
   if (!token) return false;
   try {
-    await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+    const isi = { chat_id: chatId, text: teks };
+    if (keyboard) isi.reply_markup = { inline_keyboard: keyboard };
+    const r = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: teks }),
+      body: JSON.stringify(isi),
+      signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    return (j.ok && j.result && j.result.message_id) || false;
+  } catch (e) { return false; }
+}
+/* Jawab ketukan tombol inline (menghilangkan putaran loading di tombol). */
+async function telegramJawabCallback_(env, callbackQueryId, teks) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || !callbackQueryId) return false;
+  try {
+    await fetch('https://api.telegram.org/bot' + token + '/answerCallbackQuery', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callback_query_id: callbackQueryId,
+        text: String(teks || '').slice(0, 200) }),
       signal: AbortSignal.timeout(15000) });
     return true;
+  } catch (e) { return false; }
+}
+/* Ubah isi pesan yang sudah terkirim (dipakai untuk menutup tombol draf
+   setelah SIMPAN/BATAL, supaya tombol lama tidak bisa diketuk lagi). */
+async function telegramUbahPesan_(env, chatId, messageId, teks) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || !messageId) return false;
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + token + '/editMessageText', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId, text: teks }),
+      signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    return !!j.ok;
   } catch (e) { return false; }
 }
 async function telegramUnduhBerkas_(env, fileId) {
@@ -1690,7 +1732,10 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   // Perintah — ditangani di sini, tidak dikirim ke AI sebagai catatan.
   const perintah = (teks.split(/\s+/)[0] || '');
   if (perintah === '/start' || perintah === '/bantuan' || perintah === '/help') {
-    await telegramKirim_(env, chatId, TEKS_BANTUAN_TELEGRAM);
+    await telegramKirim_(env, chatId, TEKS_BANTUAN_TELEGRAM, [[
+      { text: '📊 Status', callback_data: 'STATUS' },
+      { text: '❓ Bantuan', callback_data: 'BANTUAN' },
+    ]]);
     return { telegram: 'bantuan' };
   }
   if (perintah === '/status') {
@@ -1736,11 +1781,15 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   const ringkas = draf.items.map((d, i) =>
     (i + 1) + '. ' + (d.uraian || '-') + (d.rhkId ? ' — RHK ' + d.rhkId : ' — belum terpetakan') +
     (d.jamLengkap ? ' (' + d.jamMulai + '–' + d.jamSelesai + ')' : ' — jam belum lengkap')).join('\n');
-  await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
-    '\n\nBalas SIMPAN ' + draf.drafId + ' untuk mencatat, atau BATAL ' + draf.drafId + ' untuk membatalkan.' +
+  const pesanId = await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
+    '\n\nKetuk tombol di bawah, atau balas SIMPAN ' + draf.drafId + ' untuk mencatat dan BATAL ' + draf.drafId + ' untuk membatalkan.' +
     (draf.items.some((d) => !d.jamLengkap)
       ? '\nCatatan: jam mulai–selesai belum lengkap — SIMPAN hanya bisa bila jam sudah lengkap.'
-      : ''));
+      : ''), [[
+    { text: '✅ Simpan', callback_data: 'SIMPAN:' + draf.drafId },
+    { text: '❌ Batal', callback_data: 'BATAL:' + draf.drafId },
+  ]]);
+  await simpanPesanDraf_(env, draf.drafId, pesanId);
   return { telegram: 'draf-dibuat', drafId: draf.drafId, jumlahDraf: draf.jumlahDraf };
 }
 
@@ -2214,6 +2263,59 @@ async function tanganiPost_(request, env, url) {
   // Webhook Telegram: update Telegram tidak punya field "action" kita,
   // tapi punya update_id + message.
   if (body && body.update_id !== undefined && !body.action) {
+    // Ketukan tombol inline (callback_query): SIMPAN/BATAL/STATUS/BANTUAN.
+    if (body.callback_query) {
+      const cq = body.callback_query;
+      const data = String(cq.data || '');
+      const chatIdC = String((cq.message && cq.message.chat && cq.message.chat.id) || '');
+      const pesanIdC = cq.message && cq.message.message_id;
+      const chatPemilikC = String(env.TELEGRAM_CHAT_ID || '');
+      const secretC = String(env.TELEGRAM_WEBHOOK_SECRET || '');
+      const secretHC = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ||
+        url.searchParams.get('secret') || '';
+      if (secretC && secretHC && secretHC !== secretC) {
+        return hasilGagal_('Secret webhook Telegram tidak cocok.', 'WEBHOOK_SECRET', request, env);
+      }
+      if (chatPemilikC && chatIdC !== chatPemilikC) {
+        await telegramJawabCallback_(env, cq.id, 'Bukan pemilik.');
+        return hasilOk_({ telegram: 'ditolak' }, request, env);
+      }
+      if (data === 'STATUS') {
+        await telegramJawabCallback_(env, cq.id, '');
+        return hasilOk_(await statusTelegram_(env, chatIdC), request, env);
+      }
+      if (data === 'BANTUAN') {
+        await telegramJawabCallback_(env, cq.id, '');
+        await telegramKirim_(env, chatIdC, TEKS_BANTUAN_TELEGRAM);
+        return hasilOk_({ telegram: 'bantuan' }, request, env);
+      }
+      const pisah = data.split(':');
+      const aksiC = pisah[0];
+      const drafIdC = pisah[1] || '';
+      try {
+        if (aksiC === 'BATAL' && drafIdC) {
+          await hapusDraf_(env, drafIdC);
+          await telegramJawabCallback_(env, cq.id, 'Draf dibatalkan.');
+          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ' + drafIdC + ' dibatalkan.');
+          return hasilOk_({ telegram: 'draf-dibatalkan', drafId: drafIdC }, request, env);
+        }
+        if (aksiC === 'SIMPAN' && drafIdC) {
+          const hasil = await konfirmasiDraf_(env, drafIdC, null, null);
+          await telegramJawabCallback_(env, cq.id, 'Tersimpan ✅');
+          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, '✅ Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
+          return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
+        }
+        await telegramJawabCallback_(env, cq.id, 'Tombol tidak dikenal.');
+        return hasilOk_({ telegram: 'diabaikan', alasan: 'callback tidak dikenal' }, request, env);
+      } catch (e) {
+        const galat = e.message || String(e);
+        await telegramJawabCallback_(env, cq.id, 'Gagal: ' + galat.slice(0, 180));
+        if (pesanIdC && galat.indexOf('tidak ditemukan') >= 0) {
+          await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ini sudah tidak ada (mungkin sudah disimpan atau dibatalkan).');
+        }
+        return hasilOk_({ telegram: 'gagal-simpan', galat }, request, env);
+      }
+    }
     const msgT = body.message;
     const teksT = msgT && msgT.text ? String(msgT.text).trim() : '';
     const cocokSimpan = teksT.match(/^SIMPAN\s+(\S+)$/i);
@@ -2233,12 +2335,16 @@ async function tanganiPost_(request, env, url) {
       }
       try {
         if (cocokBatal) {
+          const drafB = await ambilDraf_(env, cocokBatal[1]);
           await hapusDraf_(env, cocokBatal[1]);
           await telegramKirim_(env, chatIdT, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
+          if (drafB && drafB.pesanId) await telegramUbahPesan_(env, chatIdT, drafB.pesanId, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
           return hasilOk_({ telegram: 'draf-dibatalkan', drafId: cocokBatal[1] }, request, env);
         }
+        const drafS = await ambilDraf_(env, cocokSimpan[1]);
         const hasil = await konfirmasiDraf_(env, cocokSimpan[1], null, null);
         await telegramKirim_(env, chatIdT, 'Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
+        if (drafS && drafS.pesanId) await telegramUbahPesan_(env, chatIdT, drafS.pesanId, '✅ Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
         return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
       } catch (e) {
         // Kegagalan (mis. jam belum lengkap / draf kedaluwarsa) harus sampai
