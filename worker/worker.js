@@ -1410,6 +1410,19 @@ async function geminiProsesSatu_(env, teks, tanggalKunci, daftarRhk, berkas) {
     }
   });
   if (imgN) parts[0].text += '\nFoto kegiatan terlampir — pakai juga sebagai petunjuk uraian & pencocokan, hanya bila relevan.';
+  // Batch 3: voice note Telegram (audio/ogg) — maks 1 rekaman, ≤10 MB.
+  let audN = 0;
+  (berkas || []).forEach((f) => {
+    if (audN >= 1) return;
+    if (f && f.base64 && String(f.type || f.mime || '').indexOf('audio/') === 0) {
+      const approx = Math.floor(String(f.base64).length * 3 / 4);
+      if (approx <= MAKS_UKURAN_BERKAS) {
+        parts.push({ inlineData: { mimeType: f.type || f.mime, data: f.base64 } });
+        audN++;
+      }
+    }
+  });
+  if (audN) parts[0].text += '\nRekaman suara terlampir — transkripsikan dulu isi ucapannya (bahasa Indonesia sehari-hari), lalu proses hasil transkrip sebagai catatan.';
   const body = { contents: [{ parts }], generationConfig: {
     responseMimeType: 'application/json',
     responseSchema: { type: 'OBJECT', properties: {
@@ -1589,13 +1602,53 @@ async function konfirmasiDraf_(env, drafId, suntingan, itemsLangsung) {
   return { tersimpan: tersimpan.length, entri: tersimpan };
 }
 
-/* ==================== WEBHOOK TELEGRAM (FONDASI BATCH 3) ================== */
-/* Worker ini MENYIAPKAN endpoint-nya (seperti GAS Batch 2): menerima update
-   Telegram, memvalidasi secret + chat_id pemilik, lalu meneruskan
-   teks/foto/dokumen ke pemrosesan yang SAMA (prosesJadiDraf_) dan membalas
-   ringkasan draf. Bot Telegram-nya sendiri (perintah lengkap, voice note,
-   pengingat H-3/H-1) adalah Batch 3. Bila token Telegram belum diisi,
-   webhook menjawab ok tanpa mengirim apa pun. */
+/* ==================== WEBHOOK TELEGRAM (BATCH 3, LENGKAP) ================== */
+/* Bot Telegram kanal lapangan: perintah /start /bantuan /status, teks,
+   voice note (ditranskrip Gemini lalu dipetakan seperti catatan),
+   foto/dokumen sebagai lampiran draf, konfirmasi SIMPAN / BATAL, dan
+   pengingat tenggat H-3/H-1 lewat Cron Trigger (lihat kirimPengingatTenggat_).
+   Webhook: POST update Telegram ke URL Worker ini (root); secret dicek lewat
+   header X-Telegram-Bot-Api-Secret-Token; hanya chat pemilik yang dilayani.
+   Bila token Telegram belum diisi, webhook menjawab ok tanpa mengirim apa pun. */
+const TEKS_BANTUAN_TELEGRAM =
+  'Halo, ini bot Progresio — kanal lapangan untuk mencatat kinerja.\n\n' +
+  'Cara pakai:\n' +
+  '• Kirim teks catatan kerja (mis. "Melayani 5 permohonan surat 08.00–12.00")\n' +
+  '• Kirim voice note — bot mentranskrip lalu memetakan ke RHK\n' +
+  '• Kirim foto/dokumen sebagai bukti — jadi lampiran draf\n' +
+  '• Bot membalas draf; balas SIMPAN <id draf> untuk mencatat ke Log_Kerja, atau BATAL <id draf> untuk membatalkan\n\n' +
+  'Perintah:\n' +
+  '/start — pesan ini\n' +
+  '/status — RHK aktif & entri hari ini\n' +
+  '/bantuan — pesan ini\n\n' +
+  'Kanal utama tetap aplikasi Progresio (PWA). Draf berlaku 6 jam.';
+/* Tanggal WIB (UTC+7) dari sebuah Date — server berjalan di UTC. */
+function tanggalWib_(d) {
+  return new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+async function statusTelegram_(env, chatId) {
+  const hariIni = tanggalWib_(new Date());
+  const [rhks, entriHariIni] = await Promise.all([
+    bacaSemuaRhk_(env),
+    bacaEntri_(env, { dari: hariIni, sampai: hariIni }),
+  ]);
+  const aktif = rhks.filter((r) => r.aktif).length;
+  await telegramKirim_(env, chatId,
+    'Status Progresio:\n• RHK aktif: ' + aktif +
+    '\n• Entri hari ini (' + hariIni + '): ' + entriHariIni.length +
+    '\n• Tenggat Triwulan IV: 31 Des 2026, lalu 15 Jan 2027.' +
+    '\n\nKirim catatan (teks/voice note/foto) untuk membuat draf, lalu balas SIMPAN <id draf>.');
+  return { telegram: 'status', rhkAktif: aktif, entriHariIni: entriHariIni.length };
+}
+/* Unduh satu berkas Telegram menjadi entri berkas base64 (maks 10 MB). */
+async function unduhKeBerkas_(env, fileId, nama, mime) {
+  const dl = await telegramUnduhBerkas_(env, fileId);
+  if (!dl || dl.ukuran > MAKS_UKURAN_BERKAS) return null;
+  let s = '';
+  const bin = dl.bytes;
+  for (let i = 0; i < bin.length; i++) s += String.fromCharCode(bin[i]);
+  return { nama, mime, type: mime, base64: btoa(s) };
+}
 async function telegramKirim_(env, chatId, teks) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '');
   if (!token) return false;
@@ -1634,35 +1687,100 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
     return { telegram: 'ditolak', alasan: 'chat bukan pemilik' };
   }
   const teks = bersihTeks_(msg.text || msg.caption, 4000);
+  // Perintah — ditangani di sini, tidak dikirim ke AI sebagai catatan.
+  const perintah = (teks.split(/\s+/)[0] || '');
+  if (perintah === '/start' || perintah === '/bantuan' || perintah === '/help') {
+    await telegramKirim_(env, chatId, TEKS_BANTUAN_TELEGRAM);
+    return { telegram: 'bantuan' };
+  }
+  if (perintah === '/status') {
+    return await statusTelegram_(env, chatId);
+  }
+  const cocokBatal = teks.match(/^BATAL\s+(\S+)$/i);
+  if (cocokBatal) {
+    await hapusDraf_(env, cocokBatal[1]);
+    await telegramKirim_(env, chatId, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
+    return { telegram: 'draf-dibatalkan', drafId: cocokBatal[1] };
+  }
+  if (/^\//.test(teks)) {
+    await telegramKirim_(env, chatId, 'Perintah tidak dikenal. Kirim /bantuan untuk daftar perintah.');
+    return { telegram: 'diabaikan', alasan: 'perintah tidak dikenal' };
+  }
   const berkas = [];
+  let adaSuara = false;
   try {
     const lampiran = msg.document || (msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1] : null);
     if (lampiran && lampiran.file_id) {
-      const dl = await telegramUnduhBerkas_(env, lampiran.file_id);
-      if (dl && dl.ukuran <= MAKS_UKURAN_BERKAS) {
-        let b64 = '';
-        const bin = dl.bytes;
-        let s = '';
-        for (let i = 0; i < bin.length; i++) s += String.fromCharCode(bin[i]);
-        b64 = btoa(s);
-        berkas.push({ nama: lampiran.file_name || 'lampiran-telegram',
-          mime: lampiran.mime_type || 'application/octet-stream',
-          type: lampiran.mime_type || '',
-          base64: b64 });
+      const b = await unduhKeBerkas_(env, lampiran.file_id,
+        lampiran.file_name || 'lampiran-telegram',
+        lampiran.mime_type || 'application/octet-stream');
+      if (b) berkas.push(b);
+    }
+    const suara = msg.voice || msg.audio || null;
+    if (suara && suara.file_id) {
+      const b = await unduhKeBerkas_(env, suara.file_id, 'voice-note.ogg',
+        suara.mime_type || 'audio/ogg');
+      if (b) { berkas.push(b); adaSuara = true; }
+      else if (!teks && !berkas.length) {
+        await telegramKirim_(env, chatId,
+          'Voice note tidak bisa diunduh (mungkin terlalu besar). Coba kirim ulang atau ketik catatannya.');
+        return { telegram: 'diabaikan', alasan: 'voice note gagal diunduh' };
       }
     }
   } catch (e) { /* lampiran gagal diunduh: teks tetap diproses */ }
   if (!teks && !berkas.length) {
-    return { telegram: 'diabaikan', alasan: 'pesan kosong (voice note diproses di Batch 3)' };
+    return { telegram: 'diabaikan', alasan: 'pesan kosong (bukan teks/voice note/foto/dokumen)' };
   }
-  const draf = await prosesJadiDraf_(env, { teks, tanggal: kunciTanggal_(new Date()),
-    sumber: 'Telegram', berkas });
+  const draf = await prosesJadiDraf_(env, { teks, tanggal: tanggalWib_(new Date()),
+    sumber: adaSuara ? 'Telegram suara' : 'Telegram', berkas });
   const ringkas = draf.items.map((d, i) =>
     (i + 1) + '. ' + (d.uraian || '-') + (d.rhkId ? ' — RHK ' + d.rhkId : ' — belum terpetakan') +
     (d.jamLengkap ? ' (' + d.jamMulai + '–' + d.jamSelesai + ')' : ' — jam belum lengkap')).join('\n');
   await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
-    '\n\nBalas SIMPAN ' + draf.drafId + ' untuk mencatat, atau abaikan untuk membatalkan. (Alur bot lengkap: Batch 3)');
+    '\n\nBalas SIMPAN ' + draf.drafId + ' untuk mencatat, atau BATAL ' + draf.drafId + ' untuk membatalkan.' +
+    (draf.items.some((d) => !d.jamLengkap)
+      ? '\nCatatan: jam mulai–selesai belum lengkap — SIMPAN hanya bisa bila jam sudah lengkap.'
+      : ''));
   return { telegram: 'draf-dibuat', drafId: draf.drafId, jumlahDraf: draf.jumlahDraf };
+}
+
+/* ==================== PENGINGAT TENGGAT H-3/H-1 (BATCH 3) ================= */
+/* Tenggat yang diingatkan: penutupan Triwulan IV (31 Des 2026) dan batas
+   akhir entri Triwulan IV (15 Jan 2027) — tanggal yang sama dengan panel
+   hitung mundur di PWA. Dijalankan Cron Trigger harian 00:00 UTC (07:00 WIB).
+   Saklar di Pengaturan_Sistem: Pengingat_H-3 / Pengingat_H-1 ('YA'/'TIDAK').
+   Tiap pengingat dikirim sekali per tenggat, ditandai di KV (TTL 5 hari). */
+const TENGGAT_INGAT_ = [
+  { tanggal: '2026-12-31', label: 'Triwulan IV ditutup' },
+  { tanggal: '2027-01-15', label: 'Batas akhir entri Triwulan IV' },
+];
+async function kirimPengingatTenggat_(env) {
+  const chatId = String(env.TELEGRAM_CHAT_ID || '');
+  if (!chatId || !String(env.TELEGRAM_BOT_TOKEN || '')) {
+    return { pengingat: 'dilewati', alasan: 'bot belum disiapkan' };
+  }
+  const hariIni = tanggalWib_(new Date());
+  const terkirim = [];
+  for (const t of TENGGAT_INGAT_) {
+    const sisa = Math.round((new Date(t.tanggal + 'T00:00:00Z') - new Date(hariIni + 'T00:00:00Z')) / 86400000);
+    let mana = '';
+    if (sisa === 3) mana = 'H-3';
+    else if (sisa === 1) mana = 'H-1';
+    else continue;
+    const kunci = mana === 'H-3' ? 'Pengingat_H-3' : 'Pengingat_H-1';
+    const aktif = String(await ambilPengaturan_(env, kunci, 'YA') || 'YA').toUpperCase();
+    if (aktif !== 'YA') continue;
+    const kunciKv = 'pengingat:' + t.tanggal + ':' + mana;
+    if (env.PROGRESIO_KV && await env.PROGRESIO_KV.get(kunciKv)) continue;
+    await telegramKirim_(env, chatId,
+      'Pengingat Progresio: ' + t.label + ' ' + mana + ' (' + t.tanggal + ').\n' +
+      'Yuk pastikan semua kerja Triwulan IV sudah tercatat — buka Progresio dan cek hari yang belum dicatat.');
+    if (env.PROGRESIO_KV) {
+      await env.PROGRESIO_KV.put(kunciKv, hariIni, { expirationTtl: 5 * 86400 });
+    }
+    terkirim.push(t.tanggal + ' ' + mana);
+  }
+  return { pengingat: 'selesai', terkirim, tanggal: hariIni };
 }
 
 /* ===================== SINKRONISASI PWA <-> WORKER ======================= */
@@ -2099,13 +2217,35 @@ async function tanganiPost_(request, env, url) {
     const msgT = body.message;
     const teksT = msgT && msgT.text ? String(msgT.text).trim() : '';
     const cocokSimpan = teksT.match(/^SIMPAN\s+(\S+)$/i);
-    if (cocokSimpan) {
+    const cocokBatal = teksT.match(/^BATAL\s+(\S+)$/i);
+    if (cocokSimpan || cocokBatal) {
       const chatPemilik = String(env.TELEGRAM_CHAT_ID || '');
       const chatIdT = String((msgT.chat && msgT.chat.id) || '');
       if (chatPemilik && chatIdT !== chatPemilik) return hasilOk_({ telegram: 'ditolak' }, request, env);
-      const hasil = await konfirmasiDraf_(env, cocokSimpan[1], null, null);
-      await telegramKirim_(env, chatIdT, 'Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
-      return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
+      // Secret webhook dicek seperti di tanganiUpdateTelegram_: hanya bila
+      // secret terpasang DAN header terkirim (Telegram selalu mengirimnya
+      // bila secret_token dipasang saat setWebhook).
+      const secretS = String(env.TELEGRAM_WEBHOOK_SECRET || '');
+      const secretH = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ||
+        url.searchParams.get('secret') || '';
+      if (secretS && secretH && secretH !== secretS) {
+        return hasilGagal_('Secret webhook Telegram tidak cocok.', 'WEBHOOK_SECRET', request, env);
+      }
+      try {
+        if (cocokBatal) {
+          await hapusDraf_(env, cocokBatal[1]);
+          await telegramKirim_(env, chatIdT, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
+          return hasilOk_({ telegram: 'draf-dibatalkan', drafId: cocokBatal[1] }, request, env);
+        }
+        const hasil = await konfirmasiDraf_(env, cocokSimpan[1], null, null);
+        await telegramKirim_(env, chatIdT, 'Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
+        return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
+      } catch (e) {
+        // Kegagalan (mis. jam belum lengkap / draf kedaluwarsa) harus sampai
+        // ke pengguna sebagai balasan, bukan diam tanpa kabar.
+        await telegramKirim_(env, chatIdT, 'Belum bisa diproses: ' + (e.message || String(e)));
+        return hasilOk_({ telegram: 'gagal-simpan', galat: e.message || String(e) }, request, env);
+      }
     }
     const secretHeader = request.headers.get('X-Telegram-Bot-Api-Secret-Token') ||
       url.searchParams.get('secret') || '';
@@ -2160,5 +2300,9 @@ export default {
     } catch (err) {
       return hasilGagal_(err.message || String(err), 'SERVER', request, env);
     }
+  },
+  // Cron Trigger Batch 3: pengingat tenggat H-3/H-1 (lihat kirimPengingatTenggat_).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(kirimPengingatTenggat_(env));
   },
 };

@@ -54,6 +54,12 @@ TELEGRAM_CHAT_ID = "857181328"
 binding = "PROGRESIO_KV"
 id = "312f400206b34a6e9097b3de6d2332a2"
 
+# --- Cron Trigger (Batch 3: pengingat tenggat H-3/H-1) ---
+# Berjalan harian 00:00 UTC = 07:00 WIB. Tenggat yang diingatkan ada di
+# worker.js (TENGGAT_INGAT_): 31 Des 2026 & 15 Jan 2027.
+[triggers]
+crons = ["0 0 * * *"]
+
 # --- Rate limiting bawaan (opsional; ketersediaan di paket Free BELUM
 # terkonfirmasi di riset 2026-11-26 — jangan andalkan sebelum dicek di
 # dashboard Cloudflare). Penahan aktif saat ini adalah rate limit darurat
