@@ -96,7 +96,7 @@ const HEADER_LOG_ = ['ID_Log', 'Timestamp', 'Rencana_Aksi', 'Tanggal',
   'Jam_Mulai', 'Jam_Selesai', 'Uraian_Pekerjaan', 'Realisasi',
   'Link_Bukti_Dukung', 'ID_RHK', 'Jumlah', 'Satuan', 'Durasi_Menit',
   'Folder_Eviden_ID', 'Folder_Eviden_URL', 'Akses_Eviden', 'Sumber',
-  'Client_ID', 'Diperbarui'];
+  'Client_ID', 'Diperbarui', 'Mode_Kerja'];
 const KOL_LOG_ = {};
 HEADER_LOG_.forEach((h, i) => { KOL_LOG_[h] = i + 1; });
 const HEADER_ARSIP_ = ['ID_Arsip', 'Bulan_Tahun', 'Tipe_Laporan', 'Judul',
@@ -922,7 +922,7 @@ function barisLogKeObjek_(r) {
     folderEvidenUrl: String(r.Folder_Eviden_URL || ''),
     akses: String(r.Akses_Eviden || 'link') === 'privat' ? 'privat' : 'link',
     sumber: String(r.Sumber || ''), clientId: String(r.Client_ID || ''),
-    diperbarui: String(r.Diperbarui || '') };
+    diperbarui: String(r.Diperbarui || ''), mode: String(r.Mode_Kerja || 'Kantor') };
 }
 function cariBarisLog_(rows, idLogAtauClient) {
   for (const r of rows) {
@@ -970,6 +970,7 @@ function validasiEntri_(e, daftarRhk) {
     jumlah: (e.jumlah === null || e.jumlah === undefined || e.jumlah === '') ? 1 : Math.max(0, Number(e.jumlah) || 0),
     akses: e.akses === 'privat' ? 'privat' : (rhk ? rhk.akses : 'link'),
     sumber: bersihTeks_(e.sumber || e.src, 20) || 'PWA',
+    mode: (e.mode === 'WFH' || e.mode === 'Dinas Luar') ? e.mode : 'Kantor',
     clientId: bersihTeks_(e.clientId || e.id, 80),
   } };
 }
@@ -1029,6 +1030,7 @@ async function tulisEntriKeLog_(env, ctx, e, opsi) {
   nilai[KOL_LOG_.Akses_Eviden - 1] = n.akses;
   nilai[KOL_LOG_.Sumber - 1] = n.sumber;
   nilai[KOL_LOG_.Client_ID - 1] = n.clientId;
+  nilai[KOL_LOG_.Mode_Kerja - 1] = n.mode;
   nilai[KOL_LOG_.Diperbarui - 1] = stempel_();
   if (sudah) ctx.updates.push({ baris: sudah._baris, nilai });
   else ctx.appends.push(nilai);
@@ -1067,6 +1069,10 @@ async function muatKonteksLog_(env) {
     muatTabel_(env, SHEET_LOG_, HEADER_LOG_),
     bacaSemuaRhk_(env),
   ]);
+  // Skema baru (mis. kolom Mode_Kerja): samakan baris header sekali saja.
+  if (JSON.stringify(tabelLog.header) !== JSON.stringify(HEADER_LOG_)) {
+    await sheetsValuesUpdate_(env, `${SHEET_LOG_}!A1:${kolomHuruf_(HEADER_LOG_.length)}1`, [HEADER_LOG_]);
+  }
   return { logRows: tabelLog.rows, lastRow: tabelLog.lastRow, rhks, updates: [], appends: [] };
 }
 
@@ -1432,7 +1438,8 @@ async function geminiProsesSatu_(env, teks, tanggalKunci, daftarRhk, berkas) {
       jamSelesai: { type: 'STRING', nullable: true },
       rhkId: { type: 'INTEGER', nullable: true },
       aksi: { type: 'STRING', nullable: true },
-      keyakinan: { type: 'NUMBER', nullable: true } },
+      keyakinan: { type: 'NUMBER', nullable: true },
+      transkrip: { type: 'STRING', nullable: true } },
       required: ['uraian', 'realisasi'] } } };
   const data = await geminiDenganFailover_(env, body);
   let raw = '';
@@ -1478,6 +1485,7 @@ function validasiHasilAi_(j, daftarRhk) {
       : '',
     rhkId: rhk ? rhk.id : null, aksi,
     keyakinan: (typeof j.keyakinan === 'number') ? Math.round(j.keyakinan) : null,
+    transkrip: bersihTeks_(j.transkrip, 1000),
     jamLengkap: vJam.ok, pesanJam: vJam.ok ? '' : vJam.msg,
     model: j.__model || '', via: 'gemini' };
 }
@@ -1527,11 +1535,12 @@ async function hapusDraf_(env, id) {
 }
 /* Catat message_id pesan draf ke rekaman draf (KV), supaya SIMPAN/BATAL
    lewat ketik juga bisa menutup tombol di pesan draf itu. */
-async function simpanPesanDraf_(env, id, pesanId) {
+async function simpanPesanDraf_(env, id, pesanId, chatId) {
   if (!env.PROGRESIO_KV || !pesanId) return;
   const draf = await ambilDraf_(env, id);
   if (!draf) return;
   draf.pesanId = pesanId;
+  if (chatId) draf.chatId = chatId;
   await env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
 }
 async function prosesJadiDraf_(env, payload) {
@@ -1581,6 +1590,7 @@ async function prosesJadiDraf_(env, payload) {
     drafList.push(d);
   }
   const drafId = await simpanDraf_(env, { dibuat: stempel_(), tanggal: tanggalKunci, items: drafList,
+    mode: 'Kantor', akses: (drafList[0] && drafList[0].akses) || 'link',
     berkasMeta: (payload.berkas || []).map((f) => ({ nama: f.nama || f.name || '',
       mime: f.mime || f.type || '', ukuran: f.ukuran || f.size || 0 })) });
   return { drafId, jumlahDraf: drafList.length, items: drafList,
@@ -1604,7 +1614,8 @@ async function konfirmasiDraf_(env, drafId, suntingan, itemsLangsung) {
     tersimpan.push(await tulisEntriKeLog_(env, ctx, { tanggal: it.tanggal || draf.tanggal,
       rhkId: it.rhkId, aksi: it.aksi, jamMulai: it.jamMulai, jamSelesai: it.jamSelesai,
       uraian: it.uraian, realisasi: it.realisasi, jumlah: it.jumlah,
-      akses: it.akses, sumber: it.sumber || 'PWA', clientId: it.clientId || '' }));
+      akses: it.akses, sumber: it.sumber || 'PWA', clientId: it.clientId || '',
+      mode: draf.mode || it.mode || 'Kantor' }));
   }
   await flushLog_(env, ctx);
   await hapusDraf_(env, drafId);
@@ -1616,6 +1627,9 @@ async function konfirmasiDraf_(env, drafId, suntingan, itemsLangsung) {
    voice note (ditranskrip Gemini lalu dipetakan seperti catatan),
    foto/dokumen sebagai lampiran draf, konfirmasi SIMPAN / BATAL, dan
    pengingat tenggat H-3/H-1 lewat Cron Trigger (lihat kirimPengingatTenggat_).
+   Kartu draf memakai pola Claude (lihat modul KARTU DRAF): kartu edit-in-place
+   dengan tombol Simpan bersyarat jam, Ganti RHK, toggle akses/mode, estimasi,
+   dan lengkapi jam lewat balasan.
    Webhook: POST update Telegram ke URL Worker ini (root); secret dicek lewat
    header X-Telegram-Bot-Api-Secret-Token; hanya chat pemilik yang dilayani.
    Bila token Telegram belum diisi, webhook menjawab ok tanpa mengirim apa pun. */
@@ -1625,7 +1639,10 @@ const TEKS_BANTUAN_TELEGRAM =
   '• Kirim teks catatan kerja (mis. "Melayani 5 permohonan surat 08.00–12.00")\n' +
   '• Kirim voice note — bot mentranskrip lalu memetakan ke RHK\n' +
   '• Kirim foto/dokumen sebagai bukti — jadi lampiran draf\n' +
-  '• Bot membalas draf; balas SIMPAN <id draf> untuk mencatat ke Log_Kerja, atau BATAL <id draf> untuk membatalkan\n\n' +
+  '• Bot membalas kartu draf: ketuk ✅ Simpan bila jam sudah lengkap, atau ❌ Batal.\n' +
+  '  Jam belum lengkap? Balas kartu itu dengan jamnya, mis. 08.00-10.00.\n' +
+  '  RHK salah? Ketuk 🎯 Ganti RHK. Mode/akses eviden bisa diubah lewat tombol di kartu.\n' +
+  '  Bila lebih suka mengetik: balas SIMPAN <id draf> atau BATAL <id draf>.\n\n' +
   'Perintah:\n' +
   '/start — pesan ini\n' +
   '/status — RHK aktif & entri hari ini\n' +
@@ -1689,17 +1706,47 @@ async function telegramJawabCallback_(env, callbackQueryId, teks) {
   } catch (e) { return false; }
 }
 /* Ubah isi pesan yang sudah terkirim (dipakai untuk menutup tombol draf
-   setelah SIMPAN/BATAL, supaya tombol lama tidak bisa diketuk lagi). */
-async function telegramUbahPesan_(env, chatId, messageId, teks) {
+   setelah SIMPAN/BATAL, supaya tombol lama tidak bisa diketuk lagi).
+   keyboard: larik baris tombol baru; [] menghapus tombol; bila tidak diisi,
+   tombol yang sudah ada dibiarkan. */
+async function telegramUbahPesan_(env, chatId, messageId, teks, keyboard) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '');
   if (!token || !messageId) return false;
   try {
+    const isi = { chat_id: chatId, message_id: messageId, text: teks };
+    if (keyboard !== undefined) isi.reply_markup = { inline_keyboard: keyboard };
     const r = await fetch('https://api.telegram.org/bot' + token + '/editMessageText', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, message_id: messageId, text: teks }),
+      body: JSON.stringify(isi),
       signal: AbortSignal.timeout(15000) });
     const j = await r.json().catch(() => ({}));
     return !!j.ok;
+  } catch (e) { return false; }
+}
+/* Ganti hanya tombolnya (isi pesan tetap) — dipakai untuk submenu Ganti RHK. */
+async function telegramUbahTombol_(env, chatId, messageId, keyboard) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || !messageId) return false;
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + token + '/editMessageReplyMarkup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId,
+        reply_markup: { inline_keyboard: keyboard || [] } }),
+      signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    return !!j.ok;
+  } catch (e) { return false; }
+}
+/* Hapus pesan (dipakai untuk "⏳ Memproses…" dan kartu draf lama). */
+async function telegramHapusPesan_(env, chatId, messageId) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || !messageId) return false;
+  try {
+    await fetch('https://api.telegram.org/bot' + token + '/deleteMessage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+      signal: AbortSignal.timeout(15000) });
+    return true;
   } catch (e) { return false; }
 }
 async function telegramUnduhBerkas_(env, fileId) {
@@ -1715,6 +1762,165 @@ async function telegramUnduhBerkas_(env, fileId) {
   if (!unduh.ok) return null;
   const buf = new Uint8Array(await unduh.arrayBuffer());
   return { bytes: buf, ukuran: j.result.file_size || 0 };
+}
+/* ================== KARTU DRAF TELEGRAM (pola Claude) ====================== */
+/* Satu laporan = satu kartu yang diubah isinya di tempat (edit-in-place):
+   "⏳ Memproses…" -> kartu draf -> "✅ TERSIMPAN" di pesan yang sama.
+   Satu perbedaan dipertahankan dari versi kita (keputusan Batch 1): tombol
+   Simpan muncul bila JAM sudah lengkap, walau RHK belum terpilih — entri
+   tersimpan sebagai "belum terpetakan" dan bisa dipetakan manual. Di Claude
+   tombol Simpan disembunyikan sampai RHK dipilih. */
+function tulisDraf_(env, id, draf) {
+  if (!env.PROGRESIO_KV || !id || !draf) return Promise.resolve();
+  return env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
+}
+/* Hal-hal yang masih kurang di draf (untuk baris peringatan kartu). */
+function daftarKurang_(draf) {
+  const out = [];
+  (draf.items || []).forEach((k, i) => {
+    const awal = draf.items.length > 1 ? 'Kegiatan ' + (i + 1) + ': ' : '';
+    const kurang = [];
+    if (!k.jamLengkap) kurang.push('jam mulai & selesai');
+    if (!k.rhkId) kurang.push('RHK');
+    if (!k.uraian) kurang.push('uraian');
+    if (kurang.length) out.push(awal + kurang.join(', '));
+  });
+  return out;
+}
+/* Simpan hanya bisa bila jam lengkap di SEMUA kegiatan (aturan Batch 1). */
+function jamBisaDisimpan_(draf) {
+  const items = draf.items || [];
+  return items.length > 0 && items.every((k) => k.jamLengkap);
+}
+function bisaPakaiEstimasi_(k) {
+  return !!(k && k.estimasiMenit && ((k.jamMulai ? 1 : 0) + (k.jamSelesai ? 1 : 0) === 1));
+}
+function tglTampil_(iso) {
+  const s = String(iso || '');
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : s;
+}
+function tambahMenit_(jam, menit) {
+  const a = jamKeMenit_(jam);
+  if (a === null) return '';
+  const t = ((a + menit) % 1440 + 1440) % 1440;
+  return pad2_(Math.floor(t / 60)) + ':' + pad2_(t % 60);
+}
+/* Teks kartu draf (format Claude): transkrip voice, 7 kolom per kegiatan,
+   mode, akses, lampiran, lalu peringatan bila ada yang kurang. */
+async function teksKartuDraf_(env, draf) {
+  const daftarRhk = await bacaSemuaRhk_(env);
+  const namaRhk = {};
+  daftarRhk.forEach((r) => { namaRhk[r.id] = r.name; });
+  const b = [];
+  const tr = (draf.items || []).map((k) => k.transkrip).filter(Boolean)[0];
+  if (tr) b.push('🎙️ Terdengar: ' + tr, '');
+  b.push('📝 DRAF (belum disimpan)', '');
+  (draf.items || []).forEach((k, i) => {
+    if (draf.items.length > 1) b.push('📌 Kegiatan ' + (i + 1));
+    const nm = k.rhkId ? String(namaRhk[k.rhkId] || '') : '';
+    b.push(
+      '📅 Tanggal: ' + tglTampil_(k.tanggal || draf.tanggal),
+      '🕗 Jam Mulai: ' + (k.jamMulai || '-'),
+      '🕙 Jam Selesai: ' + (k.jamSelesai || '-'),
+      '⏱️ Durasi: ' + (k.durasiMenit ? k.durasiMenit + ' menit' : '-'),
+      '🎯 RHK: ' + (k.rhkId ? k.rhkId + (nm ? ' - ' + nm.slice(0, 80) : '') : '(belum dipilih)'),
+      '📝 Uraian: ' + (k.uraian || '-'),
+      '📊 Realisasi: ' + (k.realisasi || '-')
+    );
+    if (k.estimasiLabel) b.push('💡 ' + k.estimasiLabel);
+    b.push('');
+  });
+  b.push('📍 Mode kerja: ' + (draf.mode || 'Kantor'));
+  b.push((draf.akses || 'link') === 'link'
+    ? '🔗 Eviden: link terbuka (siapa saja dengan link, hanya-lihat)'
+    : '🔒 Eviden: privat');
+  const n = (draf.berkasMeta || []).length;
+  if (n) b.push('📎 Lampiran: ' + n + ' berkas — ' + draf.berkasMeta.map((f) => f.nama).filter(Boolean).join(', '));
+  const kurang = daftarKurang_(draf);
+  const adaJamKurang = (draf.items || []).some((k) => !k.jamLengkap);
+  const adaRhkKurang = (draf.items || []).some((k) => !k.rhkId);
+  if (!jamBisaDisimpan_(draf)) {
+    b.push('', '⛔ Belum bisa disimpan. Lengkapi: ' + kurang.join('; '));
+    if ((draf.items || []).some(bisaPakaiEstimasi_)) {
+      b.push('💡 Atau tekan tombol ⏱ Pakai estimasi untuk menghitung jam lainnya dari norma waktu RHK (bukan jam nyata).');
+    }
+    if (adaJamKurang) {
+      b.push(draf.items.length > 1
+        ? '💬 Balas kartu ini dengan jamnya, awali nomor, mis.\n1: 08.00-10.00\n2: 13.00-14.30'
+        : '💬 Balas kartu ini dengan jamnya, mis. 08.00-10.00');
+    }
+  } else if (adaRhkKurang) {
+    b.push('', '⚠️ RHK belum dipilih — bisa dipilih lewat tombol 🎯 Ganti RHK, atau simpan dulu sebagai "belum terpetakan" dan petakan manual nanti.');
+  }
+  return b.join('\n');
+}
+function keyboardDraf_(draf) {
+  const atas = [];
+  if (jamBisaDisimpan_(draf)) atas.push({ text: '✅ Simpan', callback_data: 'SIMPAN:' + draf.id });
+  atas.push({ text: '❌ Batal', callback_data: 'BATAL:' + draf.id });
+  const baris = [atas];
+  const rhk = (draf.items || []).map((k, i) => ({
+    text: draf.items.length > 1 ? '🎯 RHK #' + (i + 1) : '🎯 Ganti RHK',
+    callback_data: 'r|' + draf.id + '|' + i }));
+  baris.push(rhk);
+  const est = [];
+  (draf.items || []).forEach((k, i) => {
+    if (bisaPakaiEstimasi_(k)) {
+      est.push({ text: draf.items.length > 1 ? '⏱ Pakai estimasi #' + (i + 1) : '⏱ Pakai estimasi durasi',
+        callback_data: 'e|' + draf.id + '|' + i });
+    }
+  });
+  if (est.length) baris.push(est);
+  const akses = [{ text: (draf.akses || 'link') === 'link' ? '🔗 Eviden: link terbuka' : '🔒 Eviden: privat',
+    callback_data: 't|' + draf.id }];
+  const mode = draf.mode || 'Kantor';
+  akses.push({ text: mode === 'WFH' ? '🏠 WFH' : mode === 'Dinas Luar' ? '🚗 Dinas Luar' : '🏢 Kantor',
+    callback_data: 'w|' + draf.id });
+  baris.push(akses);
+  return baris;
+}
+function keyboardRhk_(daftarRhk, draf, i) {
+  const baris = [];
+  daftarRhk.filter((r) => r.aktif !== false).forEach((r) => {
+    baris.push([{ text: r.id + ' · ' + String(r.name || '').slice(0, 30),
+      callback_data: 'p|' + draf.id + '|' + i + '|' + r.id }]);
+  });
+  baris.push([{ text: '⬅️ Kembali', callback_data: 'k|' + draf.id }]);
+  return baris;
+}
+/* Gambar ulang kartu draf di pesan yang sama. */
+async function ubahKartu_(env, draf) {
+  if (!draf.pesanId) return false;
+  const teks = await teksKartuDraf_(env, draf);
+  return telegramUbahPesan_(env, String(draf.chatId || ''), draf.pesanId, teks, keyboardDraf_(draf));
+}
+/* Teks kartu setelah SIMPAN berhasil (menggantikan kartu draf). */
+function teksTersimpan_(hasil) {
+  const baris = ['✅ TERSIMPAN', ''];
+  (hasil.entri || []).forEach((e) => {
+    baris.push(e.id + ' | ' + tglTampil_(e.tanggal) + ' | ' + e.jamMulai + '-' + e.jamSelesai +
+      ' (' + (e.durasiMenit || 0) + ' menit) | RHK ' + (e.rhkId || '—') + ' | ' + (e.realisasi || '-'));
+  });
+  baris.push('');
+  const adaLink = (hasil.entri || []).some((e) => e.linkBukti);
+  baris.push(adaLink
+    ? '📎 Bukti dukung: ' + (hasil.entri || []).map((e) => e.linkBukti).filter(Boolean)[0]
+    : '📎 Belum ada eviden — lampirkan dari aplikasi Progresio.');
+  const akses = ((hasil.entri || [])[0] || {}).akses;
+  baris.push(akses === 'privat' ? '🔒 Akses: privat' : '🔗 Akses: siapa saja dengan link (hanya-lihat)');
+  return baris.join('\n');
+}
+/* Balasan jam untuk kartu draf: "08.00-10.00" atau "1: 08.00-10.00".
+   Mengembalikan { idx, mulai, selesai } atau null bila bukan format jam. */
+function parseJamBalasan_(teks) {
+  const s = String(teks || '').trim();
+  const m = s.match(/^(?:(\d+)\s*[:.]\s*)?(\d{1,2})[.:](\d{2})\s*[-–—~]\s*(\d{1,2})[.:](\d{2})$/);
+  if (!m) return null;
+  const mulai = normalJam_(m[2] + ':' + m[3]);
+  const selesai = normalJam_(m[4] + ':' + m[5]);
+  if (!mulai || !selesai) return null;
+  return { idx: m[1] ? Number(m[1]) - 1 : null, mulai, selesai };
 }
 async function tanganiUpdateTelegram_(env, update, secretHeader) {
   const secret = String(env.TELEGRAM_WEBHOOK_SECRET || '');
@@ -1743,8 +1949,10 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   }
   const cocokBatal = teks.match(/^BATAL\s+(\S+)$/i);
   if (cocokBatal) {
+    const drafB = await ambilDraf_(env, cocokBatal[1]);
     await hapusDraf_(env, cocokBatal[1]);
     await telegramKirim_(env, chatId, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
+    if (drafB && drafB.pesanId) await telegramUbahPesan_(env, chatId, drafB.pesanId, 'Draf ' + cocokBatal[1] + ' dibatalkan.', []);
     return { telegram: 'draf-dibatalkan', drafId: cocokBatal[1] };
   }
   if (/^\//.test(teks)) {
@@ -1776,20 +1984,72 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   if (!teks && !berkas.length) {
     return { telegram: 'diabaikan', alasan: 'pesan kosong (bukan teks/voice note/foto/dokumen)' };
   }
-  const draf = await prosesJadiDraf_(env, { teks, tanggal: tanggalWib_(new Date()),
-    sumber: adaSuara ? 'Telegram suara' : 'Telegram', berkas });
+  // Balasan jam untuk kartu draf yang aktif (reply ke pesan kartu).
+  if (msg.reply_to_message && msg.reply_to_message.message_id && teks && env.PROGRESIO_KV) {
+    const jamBalas = parseJamBalasan_(teks);
+    if (jamBalas) {
+      const idBalas = await env.PROGRESIO_KV.get('pesan:' + msg.reply_to_message.message_id);
+      if (idBalas) {
+        const dBalas = await ambilDraf_(env, idBalas);
+        if (dBalas) {
+          let idx = jamBalas.idx;
+          if (idx === null || idx < 0 || idx >= dBalas.items.length) {
+            idx = dBalas.items.findIndex((k) => !k.jamLengkap);
+            if (idx < 0) idx = 0;
+          }
+          const k = dBalas.items[idx];
+          k.jamMulai = jamBalas.mulai; k.jamSelesai = jamBalas.selesai;
+          const v = validasiJam_(k.jamMulai, k.jamSelesai);
+          k.jamLengkap = v.ok; k.pesanJam = v.ok ? '' : v.msg;
+          k.durasiMenit = v.ok ? hitungDurasiMenit_(k.jamMulai, k.jamSelesai) : 0;
+          dBalas.id = idBalas;
+          await tulisDraf_(env, idBalas, dBalas);
+          await ubahKartu_(env, dBalas);
+          return { telegram: 'jam-dilengkapi', drafId: idBalas };
+        }
+      }
+    }
+  }
+  // "⏳ Memproses…" dulu, lalu kartu draf menggantikannya.
+  const ackId = await telegramKirim_(env, chatId, '⏳ Memproses…');
+  let hasilDraf = null, galatDraf = null;
+  try {
+    hasilDraf = await prosesJadiDraf_(env, { teks, tanggal: tanggalWib_(new Date()),
+      sumber: adaSuara ? 'Telegram suara' : 'Telegram', berkas });
+  } catch (e) { galatDraf = e; }
+  if (ackId) await telegramHapusPesan_(env, chatId, ackId);
+  if (galatDraf) {
+    await telegramKirim_(env, chatId, 'Belum bisa diproses: ' + (galatDraf.message || String(galatDraf)));
+    return { telegram: 'gagal-draf', galat: galatDraf.message || String(galatDraf) };
+  }
+  const draf = hasilDraf;
+  // Satu draf aktif per chat: kartu lama diganti (pesan dihapus, draf dibuang).
+  if (env.PROGRESIO_KV) {
+    const lamaId = await env.PROGRESIO_KV.get('aktif:' + chatId);
+    if (lamaId && lamaId !== draf.drafId) {
+      const dLama = await ambilDraf_(env, lamaId);
+      if (dLama && dLama.pesanId) await telegramHapusPesan_(env, chatId, dLama.pesanId);
+      await hapusDraf_(env, lamaId);
+    }
+  }
+  // Kartu draf (edit-in-place). Bila KV tidak ada, pakai ringkasan teks lama.
+  const tersimpan = await ambilDraf_(env, draf.drafId);
+  if (tersimpan) {
+    tersimpan.id = draf.drafId;
+    const teksKartu = await teksKartuDraf_(env, tersimpan);
+    const pesanId = await telegramKirim_(env, chatId, teksKartu, keyboardDraf_(tersimpan));
+    await simpanPesanDraf_(env, draf.drafId, pesanId, chatId);
+    if (env.PROGRESIO_KV) {
+      await env.PROGRESIO_KV.put('aktif:' + chatId, draf.drafId, { expirationTtl: 6 * 3600 });
+      if (pesanId) await env.PROGRESIO_KV.put('pesan:' + pesanId, draf.drafId, { expirationTtl: 6 * 3600 });
+    }
+    return { telegram: 'draf-dibuat', drafId: draf.drafId, jumlahDraf: draf.jumlahDraf };
+  }
   const ringkas = draf.items.map((d, i) =>
     (i + 1) + '. ' + (d.uraian || '-') + (d.rhkId ? ' — RHK ' + d.rhkId : ' — belum terpetakan') +
     (d.jamLengkap ? ' (' + d.jamMulai + '–' + d.jamSelesai + ')' : ' — jam belum lengkap')).join('\n');
-  const pesanId = await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
-    '\n\nKetuk tombol di bawah, atau balas SIMPAN ' + draf.drafId + ' untuk mencatat dan BATAL ' + draf.drafId + ' untuk membatalkan.' +
-    (draf.items.some((d) => !d.jamLengkap)
-      ? '\nCatatan: jam mulai–selesai belum lengkap — SIMPAN hanya bisa bila jam sudah lengkap.'
-      : ''), [[
-    { text: '✅ Simpan', callback_data: 'SIMPAN:' + draf.drafId },
-    { text: '❌ Batal', callback_data: 'BATAL:' + draf.drafId },
-  ]]);
-  await simpanPesanDraf_(env, draf.drafId, pesanId);
+  await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
+    '\n\nBalas SIMPAN ' + draf.drafId + ' untuk mencatat, atau BATAL ' + draf.drafId + ' untuk membatalkan.');
   return { telegram: 'draf-dibuat', drafId: draf.drafId, jumlahDraf: draf.jumlahDraf };
 }
 
@@ -2263,6 +2523,14 @@ async function tanganiPost_(request, env, url) {
   // Webhook Telegram: update Telegram tidak punya field "action" kita,
   // tapi punya update_id + message.
   if (body && body.update_id !== undefined && !body.action) {
+    // Update duplikat (Telegram mengirim ulang bila respons lambat): abaikan.
+    if (env.PROGRESIO_KV) {
+      const kunciUpd = 'upd:' + body.update_id;
+      if (await env.PROGRESIO_KV.get(kunciUpd)) {
+        return hasilOk_({ telegram: 'diabaikan', alasan: 'update duplikat' }, request, env);
+      }
+      await env.PROGRESIO_KV.put(kunciUpd, '1', { expirationTtl: 3600 });
+    }
     // Ketukan tombol inline (callback_query): SIMPAN/BATAL/STATUS/BANTUAN.
     if (body.callback_query) {
       const cq = body.callback_query;
@@ -2289,6 +2557,91 @@ async function tanganiPost_(request, env, url) {
         await telegramKirim_(env, chatIdC, TEKS_BANTUAN_TELEGRAM);
         return hasilOk_({ telegram: 'bantuan' }, request, env);
       }
+      // Tombol kartu draf (pola Claude): r/p/k/t/w/e dengan pemisah "|".
+      if (data.indexOf('|') >= 0) {
+        const p = data.split('|');
+        const aksi = p[0];
+        const drafId = p[1] || '';
+        const idx = Number(p[2]) || 0;
+        try {
+          const d = await ambilDraf_(env, drafId);
+          if (!d) {
+            await telegramJawabCallback_(env, cq.id, 'Draf sudah tidak berlaku. Kirim ulang laporan.');
+            if (pesanIdC) await telegramUbahTombol_(env, chatIdC, pesanIdC, []);
+            return hasilOk_({ telegram: 'diabaikan', alasan: 'draf tidak ada' }, request, env);
+          }
+          d.id = drafId; d.pesanId = pesanIdC; d.chatId = chatIdC;
+          if (aksi === 'k') {
+            await telegramUbahTombol_(env, chatIdC, pesanIdC, keyboardDraf_(d));
+            await telegramJawabCallback_(env, cq.id, '');
+            return hasilOk_({ telegram: 'kartu-kembali', drafId }, request, env);
+          }
+          if (aksi === 'r') {
+            const daftar = await bacaSemuaRhk_(env);
+            await telegramUbahTombol_(env, chatIdC, pesanIdC, keyboardRhk_(daftar, d, idx));
+            await telegramJawabCallback_(env, cq.id, 'Pilih RHK');
+            return hasilOk_({ telegram: 'pilih-rhk', drafId }, request, env);
+          }
+          if (aksi === 'p') {
+            const daftar = await bacaSemuaRhk_(env);
+            const r = daftar.filter((x) => x.id === Number(p[3]))[0];
+            if (!r || !d.items[idx]) {
+              await telegramJawabCallback_(env, cq.id, 'RHK tidak ditemukan.');
+              return hasilOk_({ telegram: 'diabaikan', alasan: 'rhk tidak ditemukan' }, request, env);
+            }
+            const k = d.items[idx];
+            k.rhkId = r.id;
+            k.aksi = r.aksi && r.aksi.length ? r.aksi[0] : (k.aksi || '');
+            const est = r.durasiStd ? r.durasiStd * (k.jumlah || 1) : 0;
+            k.estimasiMenit = est;
+            k.estimasiLabel = est
+              ? 'Estimasi norma RHK: ±' + est + ' mnt (' + r.durasiStd + ' mnt × ' + (k.jumlah || 1) +
+                ' ' + (r.satuan || 'satuan') + ') — jam tetap harus diisi, tidak dikarang.'
+              : '';
+            k.akses = r.akses || k.akses || 'link';
+            await tulisDraf_(env, drafId, d);
+            await ubahKartu_(env, d);
+            await telegramJawabCallback_(env, cq.id, 'RHK: ' + r.id);
+            return hasilOk_({ telegram: 'rhk-dipilih', drafId }, request, env);
+          }
+          if (aksi === 't') {
+            d.akses = d.akses === 'link' ? 'privat' : 'link';
+            d.items.forEach((k) => { k.akses = d.akses; });
+            await tulisDraf_(env, drafId, d);
+            await ubahKartu_(env, d);
+            await telegramJawabCallback_(env, cq.id, d.akses === 'link' ? 'Eviden: link terbuka (hanya-lihat)' : 'Eviden: privat');
+            return hasilOk_({ telegram: 'akses-diubah', drafId }, request, env);
+          }
+          if (aksi === 'w') {
+            d.mode = d.mode === 'Kantor' ? 'WFH' : d.mode === 'WFH' ? 'Dinas Luar' : 'Kantor';
+            await tulisDraf_(env, drafId, d);
+            await ubahKartu_(env, d);
+            await telegramJawabCallback_(env, cq.id, 'Mode kerja: ' + d.mode);
+            return hasilOk_({ telegram: 'mode-diubah', drafId }, request, env);
+          }
+          if (aksi === 'e') {
+            const k = d.items[idx];
+            if (!k || !bisaPakaiEstimasi_(k)) {
+              await telegramJawabCallback_(env, cq.id, 'Tidak bisa pakai estimasi untuk kegiatan ini.');
+              return hasilOk_({ telegram: 'diabaikan', alasan: 'estimasi tidak bisa' }, request, env);
+            }
+            if (k.jamMulai && !k.jamSelesai) k.jamSelesai = tambahMenit_(k.jamMulai, k.estimasiMenit);
+            else if (k.jamSelesai && !k.jamMulai) k.jamMulai = tambahMenit_(k.jamSelesai, -k.estimasiMenit);
+            const v = validasiJam_(k.jamMulai, k.jamSelesai);
+            k.jamLengkap = v.ok; k.pesanJam = v.ok ? '' : v.msg;
+            k.durasiMenit = v.ok ? hitungDurasiMenit_(k.jamMulai, k.jamSelesai) : 0;
+            await tulisDraf_(env, drafId, d);
+            await ubahKartu_(env, d);
+            await telegramJawabCallback_(env, cq.id, 'Jam dihitung dari estimasi');
+            return hasilOk_({ telegram: 'estimasi-diterapkan', drafId }, request, env);
+          }
+          await telegramJawabCallback_(env, cq.id, '');
+          return hasilOk_({ telegram: 'diabaikan', alasan: 'callback tidak dikenal' }, request, env);
+        } catch (e) {
+          await telegramJawabCallback_(env, cq.id, 'Terjadi kendala. Coba lagi.');
+          return hasilOk_({ telegram: 'gagal-callback', galat: e.message || String(e) }, request, env);
+        }
+      }
       const pisah = data.split(':');
       const aksiC = pisah[0];
       const drafIdC = pisah[1] || '';
@@ -2296,13 +2649,13 @@ async function tanganiPost_(request, env, url) {
         if (aksiC === 'BATAL' && drafIdC) {
           await hapusDraf_(env, drafIdC);
           await telegramJawabCallback_(env, cq.id, 'Draf dibatalkan.');
-          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ' + drafIdC + ' dibatalkan.');
+          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ' + drafIdC + ' dibatalkan.', []);
           return hasilOk_({ telegram: 'draf-dibatalkan', drafId: drafIdC }, request, env);
         }
         if (aksiC === 'SIMPAN' && drafIdC) {
           const hasil = await konfirmasiDraf_(env, drafIdC, null, null);
           await telegramJawabCallback_(env, cq.id, 'Tersimpan ✅');
-          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, '✅ Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
+          if (pesanIdC) await telegramUbahPesan_(env, chatIdC, pesanIdC, teksTersimpan_(hasil), []);
           return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
         }
         await telegramJawabCallback_(env, cq.id, 'Tombol tidak dikenal.');
@@ -2311,7 +2664,7 @@ async function tanganiPost_(request, env, url) {
         const galat = e.message || String(e);
         await telegramJawabCallback_(env, cq.id, 'Gagal: ' + galat.slice(0, 180));
         if (pesanIdC && galat.indexOf('tidak ditemukan') >= 0) {
-          await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ini sudah tidak ada (mungkin sudah disimpan atau dibatalkan).');
+          await telegramUbahPesan_(env, chatIdC, pesanIdC, 'Draf ini sudah tidak ada (mungkin sudah disimpan atau dibatalkan).', []);
         }
         return hasilOk_({ telegram: 'gagal-simpan', galat }, request, env);
       }
@@ -2338,13 +2691,13 @@ async function tanganiPost_(request, env, url) {
           const drafB = await ambilDraf_(env, cocokBatal[1]);
           await hapusDraf_(env, cocokBatal[1]);
           await telegramKirim_(env, chatIdT, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
-          if (drafB && drafB.pesanId) await telegramUbahPesan_(env, chatIdT, drafB.pesanId, 'Draf ' + cocokBatal[1] + ' dibatalkan.');
+          if (drafB && drafB.pesanId) await telegramUbahPesan_(env, chatIdT, drafB.pesanId, 'Draf ' + cocokBatal[1] + ' dibatalkan.', []);
           return hasilOk_({ telegram: 'draf-dibatalkan', drafId: cocokBatal[1] }, request, env);
         }
         const drafS = await ambilDraf_(env, cocokSimpan[1]);
         const hasil = await konfirmasiDraf_(env, cocokSimpan[1], null, null);
         await telegramKirim_(env, chatIdT, 'Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
-        if (drafS && drafS.pesanId) await telegramUbahPesan_(env, chatIdT, drafS.pesanId, '✅ Tersimpan: ' + hasil.tersimpan + ' entri masuk Log_Kerja.');
+        if (drafS && drafS.pesanId) await telegramUbahPesan_(env, chatIdT, drafS.pesanId, teksTersimpan_(hasil), []);
         return hasilOk_({ telegram: 'tersimpan', jumlah: hasil.tersimpan }, request, env);
       } catch (e) {
         // Kegagalan (mis. jam belum lengkap / draf kedaluwarsa) harus sampai
