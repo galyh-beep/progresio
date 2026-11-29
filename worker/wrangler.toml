@@ -30,8 +30,8 @@ MODEL_UTAMA = "gemini-3.5-flash-lite"
 # contoh: "https://galyh-beep.github.io,https://muse.ai"
 # (salin dari address bar browser saat PWA terbuka, hanya skema + host).
 ALLOWED_ORIGINS = "https://muse.ai,https://galyh-beep.github.io"
-# Chat ID Telegram pemilik — KOSONGKAN dulu (Batch 3).
-TELEGRAM_CHAT_ID = ""
+# Chat ID Telegram pemilik — diisi 2026-11-29 (dari getUpdates).
+TELEGRAM_CHAT_ID = "857181328"
 # (Opsional, penguat) sub Google Ardian — didapat dari respons loginGoogle
 # pertama ("sub"). Bila diisi, login juga memeriksa sub, bukan hanya email.
 # OWNER_SUB = ""
