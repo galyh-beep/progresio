@@ -312,6 +312,12 @@
       .fchip .rm{width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;border:none;display:flex;align-items:center;justify-content:center;flex:none}
       .fchip .rm svg{width:12px;height:12px}
       .thumbrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 8px 2px 2px}
+      .drvthumbrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+      .drvthumb{width:76px;flex:none;text-decoration:none}
+      .drvthumb img{width:76px;height:76px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;background:var(--blue-bg)}
+      .drvthumb .nm{display:block;font-size:11px;line-height:1.25;color:var(--muted);margin-top:4px;word-break:break-word;max-height:28px;overflow:hidden}
+      .drvthumb .ico{width:76px;height:76px;border-radius:10px;border:1px solid var(--line);background:var(--blue-bg);display:flex;align-items:center;justify-content:center}
+      .drvthumb .ico img{width:32px;height:32px;border:0;background:transparent;object-fit:contain}
       .ttile{position:relative;width:56px;height:56px;flex:none}
       .ttile .im{position:relative;width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--faint);cursor:pointer}
       .ttile .im img{width:100%;height:100%;object-fit:cover;display:block}
@@ -1742,6 +1748,7 @@ function openEntry(id){
       ? '<a class="linkbox" href="'+esc(e.driveUrl)+'" target="_blank" rel="noopener" style="margin-top:6px;text-decoration:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Folder Drive — buka</a>'
         + '<span class="rowflex" style="margin-top:8px"><span class="val mono grow">'+esc(e.driveUrl)+'</span><button class="copybtn" data-copy="6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Salin</button></span>'
         + '<span class="small muted" style="display:block;margin-top:6px">Link folder Drive asli dari backend untuk kegiatan ini'+(e.logId?' · '+esc(e.logId):'')+' — inilah yang ditempel ke e-Kinerja.</span>'
+        + '<div id="kolomThumbZone" style="margin-top:10px"><span class="small muted">Memuat pratinjau berkas…</span></div>'
       : e.link
       ? '<span class="val" style="display:block;margin-top:2px">Bukti tercatat di perangkat ini ('+e.files.length+' file) — belum ada link folder Drive.</span>'
         + '<span class="small muted" style="display:block;margin-top:6px">Link folder Drive aslinya tampil di sini begitu eviden terunggah lewat sinkron backend — itulah yang ditempel ke e-Kinerja. '+(gasUrlVal() ? 'Sinkronkan dari Pengaturan › Koneksi Worker.' : 'Hubungkan dulu backend dari Pengaturan › Koneksi Worker.')+'</span>'
@@ -1829,6 +1836,7 @@ function openEntry(id){
   $("#copyAllCols").onclick = ()=>copyText(entryAsText(e), "Semua 7 kolom tersalin");
   entriFileTargetId = e.id;
   renderEntriFiles(e);
+  muatPratinjauEviden(e); // pratinjau thumbnail berkas Drive di kolom 7
   const dz = $("#entriDeleteZone");
   dz.innerHTML = '<button class="btn danger" id="delEntryBtn" style="width:100%">Hapus entri ini</button>';
   $("#delEntryBtn").addEventListener("click", ()=>{
@@ -1842,6 +1850,49 @@ function openEntry(id){
     });
   });
   show("entri");
+}
+/* Pratinjau thumbnail berkas Drive di kolom 7 rincian entri (2026-11-30):
+   isi folder kegiatan dibaca langsung dari Drive API memakai token Google
+   pengguna (sama seperti unggah langsung) — server tidak dilibatkan, dan
+   service account memang tidak bisa melihat berkas milik pengguna.
+   Foto/PDF/video dapat thumbnailLink dari Drive; Word/Excel/dokumen lain
+   memakai iconLink. Tanpa login Google, zona pratinjau menampilkan
+   petunjuk masuk — kolom 7 (tautan folder) tetap apa adanya, dan nilai
+   yang disalin ke e-Kinerja tidak berubah. */
+async function muatPratinjauEviden(e){
+  const zona = $("#kolomThumbZone");
+  if (!zona || currentEntry !== e) return;
+  const folderId = e.folderId || parseDriveFolderId(e.driveUrl || "");
+  if (!folderId){ zona.innerHTML = ""; return; }
+  let token = "";
+  try{ token = await driveEnsureToken(false); }
+  catch(_){ zona.innerHTML = '<span class="small muted">Masuk dengan Google untuk melihat pratinjau berkas.</span>'; return; }
+  if (currentEntry !== e) return;
+  let daftar = [];
+  try{
+    const ctrl = new AbortController(); const to = setTimeout(()=>ctrl.abort(), 15000);
+    let res;
+    try{
+      res = await fetch("https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent("'" + folderId + "' in parents and trashed = false") + "&pageSize=20&orderBy=name&fields=files(id,name,mimeType,thumbnailLink,webViewLink,iconLink)",
+        { headers:{ Authorization:"Bearer " + token }, signal:ctrl.signal });
+    }finally{ clearTimeout(to); }
+    if (!res.ok) throw new Error("Drive HTTP " + res.status);
+    const data = await res.json().catch(()=>({}));
+    daftar = Array.isArray(data.files) ? data.files : [];
+  }catch(_){
+    zona.innerHTML = ""; // gagal diam-diam: tautan folder tetap bisa dibuka
+    return;
+  }
+  if (currentEntry !== e) return;
+  if (!daftar.length){ zona.innerHTML = '<span class="small muted">Folder ini masih kosong.</span>'; return; }
+  zona.innerHTML = '<div class="drvthumbrow">' + daftar.map(f=>{
+    const nama = f.name || "berkas";
+    const tautan = f.webViewLink || ("https://drive.google.com/file/d/" + f.id + "/view");
+    const img = f.thumbnailLink
+      ? '<img src="' + esc(f.thumbnailLink) + '" alt="" loading="lazy">'
+      : '<span class="ico"><img src="' + esc(f.iconLink || "") + '" alt=""></span>';
+    return '<a class="drvthumb" href="' + esc(tautan) + '" target="_blank" rel="noopener">' + img + '<span class="nm">' + esc(nama) + '</span></a>';
+  }).join("") + '</div>';
 }
 /* Thumbnail kecil untuk foto eviden: digambar dari berkas asli (maks 320px, JPEG)
    dan disimpan bersama metadata file, jadi pratinjau foto tetap tampil walau
