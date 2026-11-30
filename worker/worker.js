@@ -1563,6 +1563,11 @@ async function simpanPesanDraf_(env, id, pesanId, chatId) {
   await env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
   await jagaDraf_(env, id, draf, chatId);
 }
+/* Eviden dari Telegram: hanya foto/dokumen. Voice note (audio) BUKAN eviden —
+   ia hanya bahan transkrip untuk Gemini; tidak dicatat sebagai lampiran draf. */
+function berkasEviden_(berkas) {
+  return (berkas || []).filter((f) => !String(f.mime || f.type || '').toLowerCase().startsWith('audio/'));
+}
 async function prosesJadiDraf_(env, payload) {
   payload = payload || {};
   const teks = bersihTeks_(payload.teks || payload.text, 4000);
@@ -1611,7 +1616,7 @@ async function prosesJadiDraf_(env, payload) {
   }
   const drafId = await simpanDraf_(env, { dibuat: stempel_(), tanggal: tanggalKunci, items: drafList,
     mode: 'Kantor', akses: (drafList[0] && drafList[0].akses) || 'link',
-    berkasMeta: (payload.berkas || []).map((f) => ({ nama: f.nama || f.name || '',
+    berkasMeta: berkasEviden_(payload.berkas).map((f) => ({ nama: f.nama || f.name || '',
       mime: f.mime || f.type || '', ukuran: f.ukuran || f.size || 0 })) });
   return { drafId, jumlahDraf: drafList.length, items: drafList,
     catatan: 'Draf belum tercatat di Log_Kerja. Simpan hanya bisa bila jam mulai–selesai lengkap di semua draf.' };
