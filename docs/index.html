@@ -1069,7 +1069,7 @@ function durasiEntry(e){
   return {menit:0, estimasi:false};
 }
 function fmtDurasi(m){ if(!m) return "—"; const h=Math.floor(m/60), s=m%60; return h? (h+" jam"+(s?" "+s+" mnt":"")) : s+" mnt"; }
-function folderEviden(e){ const d=parseKey(e.date); const q=["I","II","III","IV"][Math.floor(d.getMonth()/3)]; return "Eviden_Kinerja › "+d.getFullYear()+" › Triwulan "+q+" › "+pad(d.getMonth()+1)+" - "+BULAN[d.getMonth()]+" › "+e.date+"_LOG-"+String(e.id).padStart(4,"0"); }
+function folderEviden(e){ const d=parseKey(e.date); const q=["I","II","III","IV"][Math.floor(d.getMonth()/3)]; const idLog = (e.logId || "").trim() || ("LOG-"+String(e.id).padStart(4,"0")); return "Eviden_Kinerja › "+d.getFullYear()+" › Triwulan "+q+" › "+pad(d.getMonth()+1)+" - "+BULAN[d.getMonth()]+" › "+e.date+"_"+idLog; }
 function aksesEntry(e){ if (e.akses) return e.akses; const r = e.rhk ? RHKS.find(x=>x.id===e.rhk) : null; return r && r.akses ? r.akses : "link"; }
 function jumlahLabel(e){ const r = e.rhk ? RHKS.find(x=>x.id===e.rhk) : null; const sat = e.satuan || (r?r.satuan:"") || ""; return (e.jumlah!=null? e.jumlah : 1) + (sat? " "+sat : ""); }
 
@@ -1730,6 +1730,7 @@ let entriFileTargetId = null; // entri yang sedang dibuka — tujuan tombol "Tam
 function openEntry(id){
   const e = ENTRIES.find(x=>x.id===id); if(!e) return;
   currentEntry = e;
+  DRV_CACHE = { id: null, janji: null }; // baca ulang isi folder Drive tiap buka rincian
   const r = e.rhk ? rhkById(e.rhk) : null;
   $("#entriSrc").textContent = "Dari "+(e.src==="Suara"?"suara":"ketikan") + (e.via==="gemini" ? " · diproses Gemini" : e.via==="lokal" ? " · pencocokan lokal" : " · nggak ditambah-tambahin");
   const cols = [
@@ -1867,6 +1868,7 @@ function tampilPetunjukThumb(e, teks){
     zona.innerHTML = '<span class="small muted">Memuat pratinjau berkas…</span>';
     try{
       await driveEnsureToken(true);
+      DRV_CACHE = { id: null, janji: null }; // token baru -> daftar ulang, jangan pakai cache kosong tadi
       await muatPratinjauEviden(e);
     }catch(_){
       tampilPetunjukThumb(e, "Izin Drive belum didapat — ketuk untuk mencoba lagi.");
@@ -1881,32 +1883,79 @@ function tampilPetunjukThumb(e, teks){
    memakai iconLink. Tanpa login Google, zona pratinjau menampilkan
    petunjuk masuk — kolom 7 (tautan folder) tetap apa adanya, dan nilai
    yang disalin ke e-Kinerja tidak berubah. */
+/* Daftar berkas di folder eviden entri (2026-11-30, perbaikan pratinjau):
+   dicoba dua jalur karena token Google pengguna tidak selalu melihat
+   berkas yang ada di folder — berkas yang diunggah/diatur server
+   (service account) terlihat oleh server tetapi bisa tak terlihat oleh
+   token pengguna, padahal foldernya sendiri terbuka untuk pengguna.
+   Jalur 1: Drive API langsung pakai token pengguna.
+   Jalur 2 (fallback): aksi daftarBerkasFolder ke backend — server yang
+   mendaftar isi folder. ID folder diambil dari tautan folder dulu
+   (itulah yang dilihat pengguna), lalu e.folderId bila berbeda.
+   Hasil di-cache per entri selama rincian itu dibuka (DRV_CACHE) supaya
+   kolom 7 dan bagian Foto & file bukti berbagi satu kali baca; cache
+   dihapus tiap openEntry dan setelah izin interaktif berhasil. */
+let DRV_CACHE = { id: null, janji: null };
+async function daftarBerkasDrive(e){
+  if (DRV_CACHE.id === e.id && DRV_CACHE.janji) return DRV_CACHE.janji;
+  const janji = (async ()=>{
+    const ids = [];
+    const dariUrl = parseDriveFolderId(e.driveUrl || "");
+    if (dariUrl) ids.push(dariUrl);
+    if (e.folderId && ids.indexOf(e.folderId) < 0) ids.push(e.folderId);
+    if (!ids.length) return { daftar: [], gagal: false };
+    const urut = (daftar)=>daftar.slice().sort((a,b)=>String(a.name||"").localeCompare(String(b.name||"")));
+    let menjawab = false; // ada jalur yang berhasil menjawab (walau kosong) vs semua jalur gagal
+    // Jalur 1: token pengguna
+    let token = "";
+    try{ token = await driveEnsureToken(false); }catch(_){ token = ""; }
+    if (token){
+      for (const fid of ids){
+        try{
+          const ctrl = new AbortController(); const to = setTimeout(()=>ctrl.abort(), 15000);
+          let res;
+          try{
+            res = await fetch("https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent("'" + fid + "' in parents and trashed = false") + "&pageSize=20&orderBy=name&fields=files(id,name,mimeType,thumbnailLink,webViewLink,iconLink,size)",
+              { headers:{ Authorization:"Bearer " + token }, signal:ctrl.signal });
+          }finally{ clearTimeout(to); }
+          if (!res.ok) continue;
+          menjawab = true;
+          const data = await res.json().catch(()=>({}));
+          const daftar = Array.isArray(data.files) ? data.files : [];
+          if (daftar.length) return { daftar: urut(daftar), gagal: false };
+        }catch(_){ /* lanjut ke folder berikut / fallback server */ }
+      }
+    }
+    // Jalur 2: backend mendaftar (service account melihat berkasnya sendiri)
+    for (const fid of ids){
+      try{
+        const r = await gasCall({ action:"daftarBerkasFolder", folderId: fid });
+        menjawab = true;
+        const daftar = Array.isArray(r && r.berkas) ? r.berkas : [];
+        if (daftar.length) return { daftar: urut(daftar), gagal: false };
+      }catch(_){ /* folder berikut */ }
+    }
+    return { daftar: [], gagal: !menjawab };
+  })();
+  DRV_CACHE = { id: e.id, janji };
+  return janji;
+}
 async function muatPratinjauEviden(e){
   const zona = $("#kolomThumbZone");
   if (!zona || currentEntry !== e) return;
-  const folderId = e.folderId || parseDriveFolderId(e.driveUrl || "");
-  if (!folderId){ zona.innerHTML = ""; return; }
-  let token = "";
-  try{ token = await driveEnsureToken(false); }
-  catch(_){ tampilPetunjukThumb(e, "Masuk dengan Google untuk melihat pratinjau berkas."); return; }
+  if (!e.driveUrl && !e.folderId){ zona.innerHTML = ""; return; }
+  let hasil = { daftar: [], gagal: false };
+  try{ hasil = await daftarBerkasDrive(e); }catch(_){ hasil = { daftar: [], gagal: true }; }
+  const daftar = hasil.daftar || [];
   if (currentEntry !== e) return;
-  let daftar = [];
-  try{
-    const ctrl = new AbortController(); const to = setTimeout(()=>ctrl.abort(), 15000);
-    let res;
-    try{
-      res = await fetch("https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent("'" + folderId + "' in parents and trashed = false") + "&pageSize=20&orderBy=name&fields=files(id,name,mimeType,thumbnailLink,webViewLink,iconLink)",
-        { headers:{ Authorization:"Bearer " + token }, signal:ctrl.signal });
-    }finally{ clearTimeout(to); }
-    if (!res.ok) throw new Error("Drive HTTP " + res.status);
-    const data = await res.json().catch(()=>({}));
-    daftar = Array.isArray(data.files) ? data.files : [];
-  }catch(_){
-    zona.innerHTML = ""; // gagal diam-diam: tautan folder tetap bisa dibuka
+  if (!daftar.length){
+    let tokenAda = false;
+    try{ tokenAda = !!(await driveEnsureToken(false)); }catch(_){ tokenAda = false; }
+    if (!tokenAda && !gasSessionValid()){ tampilPetunjukThumb(e, "Masuk dengan Google untuk melihat pratinjau berkas."); return; }
+    if (hasil.gagal){ zona.innerHTML = ""; return; } // daftar gagal: jangan klaim kosong
+    zona.innerHTML = '<span class="small muted">Folder ini masih kosong.</span>';
     return;
   }
-  if (currentEntry !== e) return;
-  if (!daftar.length){ zona.innerHTML = '<span class="small muted">Folder ini masih kosong.</span>'; return; }
   zona.innerHTML = '<div class="drvthumbrow">' + daftar.map(f=>{
     const nama = f.name || "berkas";
     const tautan = f.webViewLink || ("https://drive.google.com/file/d/" + f.id + "/view");
@@ -1915,6 +1964,44 @@ async function muatPratinjauEviden(e){
       : '<span class="ico"><img src="' + esc(f.iconLink || "") + '" alt=""></span>';
     return '<a class="drvthumb" href="' + esc(tautan) + '" target="_blank" rel="noopener">' + img + '<span class="nm">' + esc(nama) + '</span></a>';
   }).join("") + '</div>';
+}
+/* Berkas Drive di bagian Foto & file bukti (permintaan Ardian 2026-11-30):
+   bagian ini menghitung semua bukti entri — berkas lokal DAN berkas yang
+   sudah ada di folder Drive kegiatan — supaya tidak tertulis 0 padahal
+   foldernya berisi berkas. Berkas Drive yang namanya sudah ada sebagai
+   berkas lokal tidak ditampilkan dua kali (ubin lokalnya sudah mewakili).
+   Ubin Drive membuka berkas itu di Drive; berkas Drive tidak bisa dihapus
+   dari sini. */
+async function muatBerkasDriveKeBukti(e){
+  if (!e.driveUrl && !e.folderId) return;
+  let hasil = { daftar: [], gagal: false };
+  try{ hasil = await daftarBerkasDrive(e); }catch(_){ return; }
+  if (hasil.gagal) return; // daftar gagal: jangan ubah hitungan/tampilan
+  const daftar = hasil.daftar || [];
+  const zona = $("#entriFiles");
+  if (!zona || currentEntry !== e || !daftar.length) return;
+  if ($("#drvBuktiBlok")) return; // sudah ditampilkan (dua lanjutan berbagi satu janji)
+  const namaLokal = {};
+  (e.files || []).forEach(f=>{ namaLokal[String(f.name || "").toLowerCase()] = true; if (f.driveFileId) namaLokal["id:" + f.driveFileId] = true; });
+  const baru = daftar.filter(f=>!namaLokal[String(f.name || "").toLowerCase()] && !namaLokal["id:" + f.id]);
+  if (!baru.length) return;
+  const hitung = $("#buktiCount");
+  if (hitung) hitung.textContent = (e.files ? e.files.length : 0) + baru.length;
+  const blok = document.createElement("div");
+  blok.id = "drvBuktiBlok";
+  blok.style.marginTop = "12px";
+  blok.innerHTML = '<p class="small muted" style="margin:0 0 6px">Dari folder Drive · ' + baru.length + ' berkas — ketuk untuk membuka di Drive.</p>'
+    + '<div class="thumbrow">' + baru.map(f=>{
+      const nama = f.name || "berkas";
+      const tautan = f.webViewLink || ("https://drive.google.com/file/d/" + f.id + "/view");
+      const isi = f.thumbnailLink
+        ? '<img src="' + esc(f.thumbnailLink) + '" alt="Thumbnail ' + esc(nama) + '"/>'
+        : (f.iconLink
+          ? '<img src="' + esc(f.iconLink) + '" alt="" style="width:28px;height:28px;object-fit:contain"/>'
+          : '<svg class="ph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>');
+      return '<a class="ttile" href="' + esc(tautan) + '" target="_blank" rel="noopener" title="' + esc(nama) + '"><span class="im">' + isi + '</span></a>';
+    }).join("") + '</div>';
+  zona.appendChild(blok);
 }
 /* Thumbnail kecil untuk foto eviden: digambar dari berkas asli (maks 320px, JPEG)
    dan disimpan bersama metadata file, jadi pratinjau foto tetap tampil walau
@@ -2023,6 +2110,8 @@ function renderEntriFiles(e){
       if (rb) rb.addEventListener("click", ()=>retryUploads(e.id));
     }
   }
+  /* Berkas Drive di bagian ini juga (permintaan Ardian 2026-11-30). */
+  muatBerkasDriveKeBukti(e);
 }
 $("#entriFileInput").addEventListener("change", ev=>{
   const e = ENTRIES.find(x=>x.id===entriFileTargetId);

@@ -2695,6 +2695,18 @@ async function jalankanAction_(env, action, body) {
       const amb = await ambilEvidenTunggu_(env, String(body.idLog || body.id || ''), String(body.fileId || ''));
       return amb;
     }
+    /* Daftar isi folder eviden (2026-11-30): service account mendaftar
+       berkas yang dilihatnya di folder itu — dipakai aplikasi sebagai
+       fallback bila token Google pengguna tidak melihat berkasnya (berkas
+       yang diunggah/diatur server bisa tak terlihat oleh token pengguna),
+       dan sebagai sumber pratinjau di bagian Foto & file bukti. */
+    case 'daftarBerkasFolder': {
+      const folderId = bersihTeks_(body.folderId, 100) || '';
+      if (!folderId) throw new Error('ID folder wajib diisi.');
+      const berkas = await driveList_(env, `'${folderId}' in parents and trashed = false`,
+        'files(id,name,mimeType,thumbnailLink,webViewLink,iconLink,size)', 20);
+      return { berkas };
+    }
     case 'siapkanFolder': {
       const sf = await siapkanFolder_(env, String(body.idLog || body.id || ''));
       return sf;
