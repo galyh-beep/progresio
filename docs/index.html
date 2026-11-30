@@ -602,6 +602,19 @@
             <div class="grow"><h2>Arsip</h2><div class="sub">Disimpan 12 bulan</div></div>
             <button class="iconbtn" aria-label="Arsip tersimpan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
           </div>
+          <div class="secttl" style="margin-top:4px">Riwayat entri</div>
+          <div class="card" id="riwayatCard" style="padding:14px 16px">
+            <div class="field" style="margin-top:0">
+              <input id="riwCari" type="search" placeholder="Cari uraian, RHK, tanggal…" aria-label="Cari entri" autocomplete="off">
+            </div>
+            <div style="display:flex;gap:10px;margin-top:10px">
+              <div class="field" style="flex:1;margin-top:0"><select id="riwBulan" aria-label="Saring bulan"></select></div>
+              <div class="field" style="flex:1;margin-top:0"><select id="riwRhk" aria-label="Saring RHK"></select></div>
+            </div>
+            <p class="small muted" id="riwInfo" style="margin:10px 0 0"></p>
+            <div id="riwList" style="margin-top:6px"></div>
+            <button class="btn ghost" id="riwLebih" style="width:100%;margin-top:10px;display:none">Tampilkan lebih banyak</button>
+          </div>
           <div class="seg" id="arsipSeg">
             <button class="on" data-seg="bulan">Per bulan</button>
             <button data-seg="triwulan">Per triwulan</button>
@@ -1664,6 +1677,61 @@ function renderSkor(){
 }
 
 /* ---------------- Render: Arsip ---------------- */
+/* Riwayat entri (2026-12-01): daftar semua entri lintas bulan di tab Arsip —
+   cari kata kunci, saring bulan/RHK, ketuk untuk membuka rincian entri
+   (di sana catatan maupun eviden bisa direvisi). Keadaan saring diingat
+   selama aplikasi terbuka (variabel modul, bukan localStorage). */
+let riwCari = "", riwBulan = "semua", riwRhk = "semua", riwTampil = 20, riwOpsiTanda = "";
+function riwCocok(e, q){
+  q = String(q || "").trim().toLowerCase();
+  if (!q) return true;
+  const r = e.rhk ? rhkById(e.rhk) : null;
+  const hay = [e.uraian, e.realisasi, aksiLabel(e), e.date, fmtTgl(e.date),
+    e.rhk ? "RHK " + e.rhk : "", r ? r.name : "", e.mode || "", e.logId || ""]
+    .filter(Boolean).join(" ").toLowerCase();
+  // "RHK 5" dicocokkan sebagai frasa utuh — supaya angka tanggal (mis.
+  // "2026-11-30") tidak ikut membuat semua entri cocok.
+  const m = q.match(/rhk\s+(\d+)/);
+  if (m && !hay.includes("rhk " + m[1])) return false;
+  const kata = q.replace(/rhk\s+\d+/g, " ").trim().split(/\s+/).filter(Boolean);
+  return kata.every(k => hay.includes(k));
+}
+function renderRiwayat(){
+  const cari = $("#riwCari"), bln = $("#riwBulan"), rhk = $("#riwRhk"),
+    info = $("#riwInfo"), list = $("#riwList"), lebih = $("#riwLebih");
+  if (!cari || !list) return;
+  // Opsi bulan/RHK dibangun ulang hanya bila daftarnya berubah.
+  const bulanSet = [...new Set(ENTRIES.map(e => e.date.slice(0, 7)))].sort().reverse();
+  const tanda = bulanSet.join("|") + "#" + RHKS.map(r => r.id).join(",");
+  if (tanda !== riwOpsiTanda){
+    riwOpsiTanda = tanda;
+    bln.innerHTML = '<option value="semua">Semua bulan</option>' + bulanSet.map(k => {
+      const p = k.split("-"), y = Number(p[0]), m = Number(p[1]);
+      return '<option value="' + k + '"' + (riwBulan === k ? " selected" : "") + ">" + BULAN[m - 1] + " " + y + "</option>";
+    }).join("");
+    rhk.innerHTML = '<option value="semua">Semua RHK</option><option value="belum">Belum terpetakan</option>' + RHKS.map(r =>
+      '<option value="' + r.id + '"' + (String(riwRhk) === String(r.id) ? " selected" : "") + ">" + esc(r.id + " — " + r.name) + "</option>").join("");
+    if (!bulanSet.includes(riwBulan)) { riwBulan = "semua"; bln.value = "semua"; }
+    if (riwRhk !== "semua" && riwRhk !== "belum" && !RHKS.some(r => String(r.id) === String(riwRhk))) { riwRhk = "semua"; rhk.value = "semua"; }
+  }
+  const cocok = ENTRIES.filter(e =>
+    (riwBulan === "semua" || e.date.slice(0, 7) === riwBulan) &&
+    (riwRhk === "semua" || (riwRhk === "belum" ? !e.rhk : String(e.rhk) === String(riwRhk))) &&
+    riwCocok(e, riwCari))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.id - a.id)));
+  const tampil = cocok.slice(0, riwTampil);
+  info.textContent = ENTRIES.length === 0 ? "Belum ada entri."
+    : cocok.length === 0 ? "Tidak ada entri yang cocok."
+    : cocok.length + " entri" + (cocok.length > tampil.length ? " · menampilkan " + tampil.length : "");
+  let h = "", tgl = "";
+  tampil.forEach(e => {
+    if (e.date !== tgl) { tgl = e.date; h += '<div class="small muted" style="margin:12px 2px 4px;font-weight:700">' + fmtTglPanjang(e.date) + "</div>"; }
+    h += entryRow(e);
+  });
+  list.innerHTML = h;
+  bindEntryRows(list);
+  lebih.style.display = cocok.length > tampil.length ? "" : "none";
+}
 let arsipMode="bulan", arsipSel=null;
 function renderArsip(){
   const y=TODAY.getFullYear();
@@ -1706,8 +1774,13 @@ function renderArsip(){
   $("#expPdf").onclick = ()=>exportPDF(sel);
   $("#expWord").onclick = ()=>exportWord(sel);
   $("#expZip").onclick = ()=>exportZIP(sel);
+  renderRiwayat();
 }
 $$("#arsipSeg button").forEach(b=>b.addEventListener("click", ()=>{ $$("#arsipSeg button").forEach(x=>x.classList.toggle("on", x===b)); arsipMode=b.dataset.seg; arsipSel=null; renderArsip(); }));
+$("#riwCari").addEventListener("input", ()=>{ riwCari = $("#riwCari").value; riwTampil = 20; renderRiwayat(); });
+$("#riwBulan").addEventListener("change", ()=>{ riwBulan = $("#riwBulan").value; riwTampil = 20; renderRiwayat(); });
+$("#riwRhk").addEventListener("change", ()=>{ riwRhk = $("#riwRhk").value; riwTampil = 20; renderRiwayat(); });
+$("#riwLebih").addEventListener("click", ()=>{ riwTampil += 20; renderRiwayat(); });
 
 function entriesForPeriod(sel){
   if (sel.tri!==undefined){
