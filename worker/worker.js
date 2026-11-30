@@ -1965,7 +1965,7 @@ async function teksKartuDraf_(env, draf) {
   const b = [];
   const tr = (draf.items || []).map((k) => k.transkrip).filter(Boolean)[0];
   if (tr) b.push('🎙️ Terdengar: ' + tr, '');
-  b.push('📝 DRAF (belum disimpan)', '');
+  b.push('📝 DRAF' + (draf.id ? ' ' + draf.id : '') + ' (belum disimpan)', '');
   (draf.items || []).forEach((k, i) => {
     if (draf.items.length > 1) b.push('📌 Kegiatan ' + (i + 1));
     const nm = k.rhkId ? String(namaRhk[k.rhkId] || '') : '';
