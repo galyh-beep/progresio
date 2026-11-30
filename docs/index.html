@@ -250,6 +250,10 @@
       .rekapstats .s b{font-size:24px;color:#fff;display:block;line-height:1.1}
       .rekapstats .s.hot b{color:#F5B74B}
       .rekapstats .s span{font-size:13px;color:#A9BED4}
+      .ministats{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-top:12px}
+      .ministats .s{background:var(--surface2);border-radius:12px;padding:10px 12px}
+      .ministats .s b{font-size:20px;color:var(--ink);display:block;line-height:1.1}
+      .ministats .s span{font-size:12px;color:var(--muted)}
       .rhkrow{padding:14px 0;border-top:1px solid var(--line)}
       .rhkrow:first-of-type{border-top:none}
       .rhkrow .top{display:flex;gap:8px;align-items:flex-start}
@@ -611,6 +615,7 @@
             </div>
             <div class="rekapstats" id="rekapStats"></div>
           </div>
+          <div class="card" id="ringkasBulan" style="margin-top:14px"></div>
           <button class="acchead" type="button" data-acc="rekap" aria-expanded="true" style="width:100%;margin-top:18px" aria-label="Buka/tutup kemajuan per RHK">
             <span class="secttl" style="margin:0">Kemajuan per RHK</span>
             <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
@@ -1695,8 +1700,51 @@ function renderJadwalSettings(){
 }
 
 /* ---------------- Render: Rekap ---------------- */
+/* Bulan triwulan berjalan yang punya bukti, per RHK (2026-12-01): ukuran
+   yang sama dengan Skor — dipakai bar Rekap supaya kedua tampilan tidak
+   bertentangan (sebelumnya bar memakai jumlah berkas × 25%). */
+function buktiBulanTriwulan(id){
+  const qs = Math.floor(TODAY.getMonth()/3)*3;
+  let done = 0;
+  for (let m = qs; m < qs+3; m++) if (monthHasBukti(id, m)) done++;
+  return done;
+}
+/* Ringkasan bulan ini (2026-12-01, ala Ringkasan Claude): jam bulan berjalan
+   vs target bulanan (jumlah targetMenit hari kerja bulan itu — normal 7j30,
+   Ramadan 6j30), hitungan hari kerja/WFH/libur/akhir pekan, dan pisahan jam
+   WFH vs Kantor. Dihitung dari entri + pengaturan Jadwal yang sama dengan
+   Kalender, jadi angkanya konsisten dengan tampilan lain. */
+function ringkasBulan(){
+  const y = TODAY.getFullYear(), m = TODAY.getMonth();
+  const days = new Date(y, m+1, 0).getDate();
+  let target = 0, kerja = 0, wfh = 0, libur = 0, weekend = 0;
+  for (let d = 1; d <= days; d++){
+    const dt = new Date(y, m, d), k = dkey(dt);
+    target += targetMenit(k);
+    if (!isWorkday(dt)) { weekend++; continue; }
+    if (liburCutiOn(k)) { libur++; continue; }
+    if (isWfhDay(k)) wfh++; else kerja++;
+  }
+  const bln = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y && d.getMonth()===m; });
+  const menit = bln.reduce((a,e)=>a+durasiEntry(e).menit,0);
+  const adaEstimasi = bln.some(e=>durasiEntry(e).estimasi);
+  const menitWfh = bln.filter(e=>e.mode==="WFH").reduce((a,e)=>a+durasiEntry(e).menit,0);
+  const nWfh = bln.filter(e=>e.mode==="WFH").length;
+  return { y, m, days, target, kerja, wfh, libur, weekend, menit, adaEstimasi, menitWfh, menitKantor: menit-menitWfh, nWfh, nKantor: bln.length-nWfh };
+}
+function renderRingkasBulan(){
+  const z = $("#ringkasBulan"); if(!z) return;
+  const r = ringkasBulan();
+  const pct = r.target ? Math.min(100, Math.round(r.menit/r.target*100)) : 0;
+  z.innerHTML = '<h3>Ringkasan bulan ini · '+BULAN[r.m]+' '+r.y+'</h3>'
+    + '<div class="rowflex" style="align-items:baseline;margin-top:6px"><b style="font-size:20px">'+fmtDurasi(r.menit)+'</b><span class="small muted">dari target '+fmtDurasi(r.target)+(r.adaEstimasi?' · sebagian estimasi':'')+'</span><span style="margin-left:auto;font-weight:800;color:var(--ink)">'+pct+'%</span></div>'
+    + '<div class="bar" style="margin-top:8px"><i style="width:'+(pct===0?0:Math.max(12,pct))+'%"></i></div>'
+    + '<div class="ministats"><div class="s"><b>'+r.kerja+'</b><span>hari kerja</span></div><div class="s"><b>'+r.wfh+'</b><span>hari WFH</span></div><div class="s"><b>'+r.libur+'</b><span>hari libur</span></div><div class="s"><b>'+r.weekend+'</b><span>akhir pekan</span></div></div>'
+    + '<div class="small muted" style="margin-top:10px">Jam tercatat: WFH '+fmtDurasi(r.menitWfh)+' ('+r.nWfh+' entri) · Kantor '+fmtDurasi(r.menitKantor)+' ('+r.nKantor+' entri)</div>';
+}
 function renderRekap(){
   const q=quarterInfo();
+  renderRingkasBulan();
   $("#rekapTitle").textContent="Rekap triwulan "+q.num;
   $("#rekapSub").textContent = q.start.getDate()+" "+BULAN_S[q.start.getMonth()]+" – "+q.end.getDate()+" "+BULAN_S[q.end.getMonth()]+" "+q.end.getFullYear();
   const inQ = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d>=q.start && d<=q.end; });
@@ -1710,16 +1758,17 @@ function renderRekap(){
     const es = inQ.filter(e=>e.rhk===r.id);
     const bukti = es.reduce((a,e)=>a+e.files.length,0);
     const adaEstimasi = es.some(e=>durasiEntry(e).estimasi);
-    const pct = Math.min(100, bukti*25);
-    const status = bukti===0 ? '<span class="chip red">Belum ada bukti</span>' : es.length && bukti>=2 ? '<span class="chip green">Mulai ada</span>' : '<span class="chip amber">Kurang bukti</span>';
-    const barCls = bukti===0 ? "none" : (bukti>=2 ? "" : "amber");
+    const blnBukti = buktiBulanTriwulan(r.id);
+    const pct = Math.round(blnBukti/3*100);
+    const status = blnBukti===0 ? '<span class="chip red">Belum ada bukti</span>' : blnBukti===3 ? '<span class="chip green">Lengkap</span>' : blnBukti===2 ? '<span class="chip green">Mulai ada</span>' : '<span class="chip amber">Kurang bukti</span>';
+    const barCls = blnBukti===0 ? "none" : (blnBukti===1 ? "amber" : "");
     return '<div class="rhkrow"><div class="top"><span><span class="no">RHK '+r.id+'</span><br/><span class="nm">'+esc(r.name)+'</span></span><span style="margin-left:auto">'+status+'</span></div>'
-      + '<div class="bar"><i class="'+barCls+'" style="width:'+(bukti===0?0:Math.max(12,pct))+'%"></i></div>'
-      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(es.reduce((a,e)=>a+durasiEntry(e).menit,0))+(adaEstimasi?' · sebagian estimasi':'')+'</div></div>';
+      + '<div class="bar"><i class="'+barCls+'" style="width:'+(blnBukti===0?0:Math.max(12,pct))+'%"></i></div>'
+      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(es.reduce((a,e)=>a+durasiEntry(e).menit,0))+(adaEstimasi?' · sebagian estimasi':'')+' · bukti '+blnBukti+' dari 3 bulan</div></div>';
   }).join("") + (unmappedN ? '<p class="small" style="color:var(--amber);margin:12px 0 0"><b>'+unmappedN+' entri belum terpetakan</b> di triwulan ini — buka entrinya, lalu pilih RHK di bagian Pemetaan ke RHK.</p>' : "");
   $("#copyRekap").onclick = ()=>{
     const lines = ["Rekap Triwulan "+q.num+" ("+q.start.getDate()+" "+BULAN[q.start.getMonth()]+" – "+q.end.getDate()+" "+BULAN[q.end.getMonth()]+" "+q.end.getFullYear()+")"];
-    RHKS.forEach(r=>{ const es=inQ.filter(e=>e.rhk===r.id); const b=es.reduce((a,e)=>a+e.files.length,0); lines.push("RHK "+r.id+" — "+r.name+": "+es.length+" entri, "+b+" bukti"); });
+    RHKS.forEach(r=>{ const es=inQ.filter(e=>e.rhk===r.id); const b=es.reduce((a,e)=>a+e.files.length,0); lines.push("RHK "+r.id+" — "+r.name+": "+es.length+" entri, "+b+" bukti, bukti "+buktiBulanTriwulan(r.id)+" dari 3 bulan"); });
     copyText(lines.join("\n"), "Rekap per RHK tersalin");
   };
 }
