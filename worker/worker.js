@@ -1874,8 +1874,7 @@ function keyboardDraf_(draf) {
   if (est.length) baris.push(est);
   const akses = [{ text: (draf.akses || 'link') === 'link' ? '🔗 Eviden: link terbuka' : '🔒 Eviden: privat',
     callback_data: 't|' + draf.id }];
-  const mode = draf.mode || 'Kantor';
-  akses.push({ text: mode === 'WFH' ? '🏠 WFH' : mode === 'Dinas Luar' ? '🚗 Dinas Luar' : '🏢 Kantor',
+  akses.push({ text: '🔄 Ganti mode kerja',
     callback_data: 'w|' + draf.id });
   baris.push(akses);
   return baris;
