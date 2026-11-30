@@ -1709,12 +1709,13 @@ function renderRekap(){
   $("#rekapList").innerHTML = RHKS.map(r=>{
     const es = inQ.filter(e=>e.rhk===r.id);
     const bukti = es.reduce((a,e)=>a+e.files.length,0);
+    const adaEstimasi = es.some(e=>durasiEntry(e).estimasi);
     const pct = Math.min(100, bukti*25);
     const status = bukti===0 ? '<span class="chip red">Belum ada bukti</span>' : es.length && bukti>=2 ? '<span class="chip green">Mulai ada</span>' : '<span class="chip amber">Kurang bukti</span>';
     const barCls = bukti===0 ? "none" : (bukti>=2 ? "" : "amber");
     return '<div class="rhkrow"><div class="top"><span><span class="no">RHK '+r.id+'</span><br/><span class="nm">'+esc(r.name)+'</span></span><span style="margin-left:auto">'+status+'</span></div>'
       + '<div class="bar"><i class="'+barCls+'" style="width:'+(bukti===0?0:Math.max(12,pct))+'%"></i></div>'
-      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(es.reduce((a,e)=>a+durasiEntry(e).menit,0))+'</div></div>';
+      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(es.reduce((a,e)=>a+durasiEntry(e).menit,0))+(adaEstimasi?' · sebagian estimasi':'')+'</div></div>';
   }).join("") + (unmappedN ? '<p class="small" style="color:var(--amber);margin:12px 0 0"><b>'+unmappedN+' entri belum terpetakan</b> di triwulan ini — buka entrinya, lalu pilih RHK di bagian Pemetaan ke RHK.</p>' : "");
   $("#copyRekap").onclick = ()=>{
     const lines = ["Rekap Triwulan "+q.num+" ("+q.start.getDate()+" "+BULAN[q.start.getMonth()]+" – "+q.end.getDate()+" "+BULAN[q.end.getMonth()]+" "+q.end.getFullYear()+")"];
@@ -1727,12 +1728,16 @@ function renderRekap(){
 function renderSkor(){
   const sc=totalScore();
   $("#skorPeriode").textContent = "Periode Jan–Des "+TODAY.getFullYear()+" · "+elapsedMonths+" bulan berjalan";
-  const worst = RHKS.map(r=>({r, s:rhkScore(r.id)})).sort((a,b)=>a.s.pct-b.s.pct)[0];
+  const worst = RHKS.length ? RHKS.map(r=>({r, s:rhkScore(r.id)})).sort((a,b)=>a.s.pct-b.s.pct)[0] : null;
   const label = sc<40 ? "Merah · perlu dikejar" : sc<70 ? "Kuning · mulai terisi" : "Hijau · hampir siap";
   const chipCls = sc<40 ? "red" : sc<70 ? "amber" : "green";
-  $("#skorAlert").innerHTML = '<span class="chip '+chipCls+'">'+label+'</span>'
-    + '<div style="color:#fff;font-weight:700;margin-top:9px;font-size:15px">RHK '+worst.r.id+' paling tertinggal ('+worst.s.pct+')</div>'
-    + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Mulai catat yang dikerjain hari ini, skornya naik sendiri.</div>';
+  $("#skorAlert").innerHTML = worst
+    ? '<span class="chip '+chipCls+'">'+label+'</span>'
+      + '<div style="color:#fff;font-weight:700;margin-top:9px;font-size:15px">RHK '+worst.r.id+' paling tertinggal ('+worst.s.pct+')</div>'
+      + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Mulai catat yang dikerjain hari ini, skornya naik sendiri.</div>'
+    : '<span class="chip amber">Belum ada RHK</span>'
+      + '<div style="color:#fff;font-weight:700;margin-top:9px;font-size:15px">Skor belum bisa dihitung</div>'
+      + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Tempel RHK dari SKP dulu lewat Pengaturan, lalu catat kerja harian.</div>';
   const R=44, C=2*Math.PI*R, off=C*(1-sc/100);
   const col = sc<40 ? "#E45757" : sc<70 ? "#F5B74B" : "#2FBF8F";
   $("#donutBox").innerHTML = '<svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="'+R+'" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/><circle cx="52" cy="52" r="'+R+'" fill="none" stroke="'+col+'" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+off+'"/></svg><div class="c"><b>'+sc+'</b><span>dari 100</span></div>';
