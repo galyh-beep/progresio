@@ -901,29 +901,10 @@ function rhkScore(id){
 function totalScore(){ if(!RHKS.length) return 0; return Math.round(RHKS.reduce((a,r)=>a+rhkScore(r.id).pct,0)/RHKS.length); }
 
 /* Arsip contoh bulan-bulan lampau (di luar triwulan berjalan dihitung dari pola tetap) */
-function archiveMonthData(y, m){
-  const dim = new Date(y, m+1, 0).getDate();
-  let wd=0; for(let d=1; d<=dim; d++){ if(isWorkday(new Date(y,m,d))) wd++; }
-  const r = rng(y*77+m*13+5);
-  const entri = Math.round(wd*(1.1+r()*0.5));
-  const bukti = Math.round(entri*(0.35+r()*0.3));
-  return {entri, bukti};
-}
+/* Arsip HANYA data asli (2026-12-01): bulan tanpa entri tidak lagi
+   diisi angka karangan — fungsi pembuat data contoh dihapus. */
 function monthEntries(y, m){
-  const real = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y && d.getMonth()===m; });
-  if (real.length) return real;
-  // bulan lampau tanpa entri rinci: buat daftar representatif dari data arsip contoh
-  const info = archiveMonthData(y,m); const r = rng(y*100+m+99); const out=[];
-  const dim = new Date(y, m+1, 0).getDate(); const days=[];
-  for(let d=1; d<=dim; d++){ const dt=new Date(y,m,d); if(isWorkday(dt)) days.push(dt); }
-  let left = info.entri;
-  days.forEach((dt,i)=>{
-    if (left<=0) return;
-    const t = TEMPLATES[Math.floor(r()*TEMPLATES.length)];
-    out.push(mkEntry(dkey(dt), t, (out.length<info.bukti && t.foto)?1:0)); left--;
-    if (left>0 && i%3===0){ const t2=TEMPLATES[Math.floor(r()*TEMPLATES.length)]; out.push(mkEntry(dkey(dt), t2, 0)); left--; }
-  });
-  return out;
+  return ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y && d.getMonth()===m; });
 }
 
 /* ---------------- Backend: Worker (bawaan) / GAS (cadangan) ----------------
@@ -1739,17 +1720,17 @@ function renderArsip(){
   if (arsipMode==="bulan"){
     for(let m=TODAY.getMonth(); m>=0; m--){
       const real = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y&&d.getMonth()===m; });
-      const info = real.length ? {entri:real.length, bukti:real.reduce((a,e)=>a+e.files.length,0)} : archiveMonthData(y,m);
-      items.push({key:y+"-"+m, label:BULAN[m]+" "+y, entri:info.entri, bukti:info.bukti, cur: m===TODAY.getMonth(), y, m});
+      if (!real.length && m!==TODAY.getMonth()) continue; // bulan lampau tanpa entri: tidak ditampilkan
+      items.push({key:y+"-"+m, label:BULAN[m]+" "+y, entri:real.length, bukti:real.reduce((a,e)=>a+e.files.length,0), cur: m===TODAY.getMonth(), y, m});
     }
   } else {
     for(let qq=Math.floor(TODAY.getMonth()/3); qq>=0; qq--){
       let entri=0, bukti=0;
       for(let m=qq*3; m<qq*3+3 && m<=TODAY.getMonth(); m++){
         const real = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y&&d.getMonth()===m; });
-        const info = real.length ? {entri:real.length, bukti:real.reduce((a,e)=>a+e.files.length,0)} : archiveMonthData(y,m);
-        entri+=info.entri; bukti+=info.bukti;
+        entri+=real.length; bukti+=real.reduce((a,e)=>a+e.files.length,0);
       }
+      if (!entri && qq!==Math.floor(TODAY.getMonth()/3)) continue; // triwulan lampau tanpa entri: tidak ditampilkan
       items.push({key:"q"+qq, label:"Triwulan "+["I","II","III","IV"][qq]+" "+y, entri, bukti, cur: qq===Math.floor(TODAY.getMonth()/3), y, m:qq*3, tri:qq});
     }
   }
@@ -3261,6 +3242,7 @@ $("#copyAllToday").addEventListener("click", ()=>{
 function download(blob, name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },400); }
 function exportWord(sel){
   const es = entriesForPeriod(sel);
+  if (!es.length){ toast("Periode ini belum ada entri — tidak ada yang diekspor."); return; }
   const rows = es.map((e,i)=>{ const r=rhkById(e.rhk); return "<tr><td>"+(i+1)+"</td><td>"+esc(aksiLabel(e))+"</td><td>"+fmtTgl(e.date)+"</td><td>"+(e.start?e.start.replace(".",":"):"-")+"</td><td>"+(e.end?e.end.replace(".",":"):"-")+"</td><td>"+esc(e.uraian)+"</td><td>"+esc(e.realisasi)+"</td><td>"+(buktiLink(e)||"-")+"</td></tr>"; }).join("");
   const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Progresio</title></head><body>'
     + '<h2>Laporan Kinerja — '+esc(sel.label)+'</h2><p>'+esc(PROFILE.nama||"")+(PROFILE.jabatan?" · "+esc(PROFILE.jabatan):"")+'</p>'
@@ -3272,6 +3254,7 @@ function exportWord(sel){
 /* PDF sederhana (tulis tangan, teks saja) */
 function exportPDF(sel){
   const es = entriesForPeriod(sel);
+  if (!es.length){ toast("Periode ini belum ada entri — tidak ada yang diekspor."); return; }
   const lines = [];
   lines.push({t:"PROGRESIO - Laporan Kinerja "+sel.label, s:15, b:1});
   lines.push({t:(PROFILE.nama||"")+(PROFILE.jabatan?" - "+PROFILE.jabatan:""), s:10});
@@ -3336,6 +3319,7 @@ function makeZip(files){
 }
 async function exportZIP(sel){
   const es = entriesForPeriod(sel);
+  if (!es.length){ toast("Periode ini belum ada entri — tidak ada yang diekspor."); return; }
   const csv = ["No;Rencana Aksi;Tanggal;Jam Mulai;Jam Selesai;Uraian Pekerjaan;Realisasi;Link Bukti Dukung"];
   es.forEach((e,i)=>{ csv.push([i+1, '"'+aksiLabel(e).replace(/"/g,'""')+'"', fmtTgl(e.date), e.start?e.start.replace(".",":"):"-", e.end?e.end.replace(".",":"):"-", '"'+(e.uraian||"").replace(/"/g,'""')+'"', '"'+(e.realisasi||"").replace(/"/g,'""')+'"', buktiLink(e)||"-"].join(";")); });
   const manifest = ["Daftar bukti — "+sel.label, ""].concat(es.filter(e=>e.files.length).map(e=> fmtTgl(e.date)+" · "+(e.rhk? "RHK "+e.rhk : "Belum terpetakan")+" · "+e.files.map(f=>f.name).join(", ")+" · "+(buktiLink(e)||"-")));
