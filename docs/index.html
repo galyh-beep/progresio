@@ -343,8 +343,9 @@
       .lbclose svg{width:18px;height:18px}
       .timerow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
       .field label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}
-      .field input,.field select{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:11px 12px;font-size:15px;background:var(--surface);color:var(--ink);min-height:46px}
-      .field input:focus,.field select:focus{border-color:var(--blue);outline:none}
+      .field input,.field select,.field textarea{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:11px 12px;font-size:15px;background:var(--surface);color:var(--ink);min-height:46px}
+      .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--blue);outline:none}
+      .field textarea{min-height:88px;resize:vertical;line-height:1.45}
       .gaspanel{background:var(--surface2);border-radius:var(--radius);padding:14px;margin-top:14px}
       .gaspanel .field label{margin-top:10px}
       .matchbox{border:1.5px solid var(--emerald);background:var(--emerald-bg);border-radius:12px;padding:12px 14px;margin-top:14px}
@@ -1175,6 +1176,11 @@ $$("[data-back]").forEach(b=>b.addEventListener("click", ()=>{ show(lastTab); re
 
 let toastTimer=null;
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),2400); }
+/* Textarea tumbuh ke bawah mengikuti isinya (2026-12-01): isian teks
+   panjang (uraian, realisasi, aturan hitung, nama unit) jadi nampak,
+   bukan terpotong satu baris seperti input. */
+function autoTumbuh(el){ if(!el) return; el.style.height="auto"; el.style.height=Math.min(el.scrollHeight,260)+"px"; }
+function tumbuhkan(scope){ (scope||document).querySelectorAll("textarea[data-tumbuh]").forEach(t=>{ autoTumbuh(t); t.addEventListener("input", ()=>autoTumbuh(t)); }); }
 async function copyText(txt, msg){
   try{ await navigator.clipboard.writeText(txt); }
   catch(e){ const ta=document.createElement("textarea"); ta.value=txt; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(_){} ta.remove(); }
@@ -1840,11 +1846,15 @@ function openEntry(id){
         ? '<p class="small muted" style="margin:0">Saat ini terpetakan ke <b style="color:var(--ink)">RHK '+e.rhk+' — '+esc(r.name)+'</b>'+(e.via==="gemini" ? ' · oleh Gemini' : e.via==="lokal" ? ' · pencocokan lokal' : '')+(e.keyakinan!=null ? ' · keyakinan '+e.keyakinan+'%' : '')+'. Ganti bila keliru:</p>'
         : '<p class="small" style="margin:0;color:var(--amber)"><b>Entri ini belum terpetakan ke RHK.</b> Pilih RHK dan rencana aksinya:</p>')
       + '<div class="field"><label for="mapRhk">RHK</label><select id="mapRhk">'+RHKS.map(x=>'<option value="'+x.id+'"'+(e.rhk===x.id?" selected":"")+'>RHK '+x.id+' — '+esc(x.name)+'</option>').join("")+'</select></div>'
+      + '<p class="small muted" id="mapRhkTeks" style="margin:2px 0 0"></p>'
       + '<div class="field"><label for="mapAksi">Rencana aksi</label><select id="mapAksi"></select></div>'
+      + '<p class="small muted" id="mapAksiTeks" style="margin:2px 0 0"></p>'
       + '<button class="btn primary" id="mapApply" style="margin-top:14px;min-height:46px">Simpan pemetaan</button></div>';
-    const fillAksi = ()=>{ const rr = rhkById(Number($("#mapRhk").value)); $("#mapAksi").innerHTML = rr.aksi.map(a=>'<option value="'+esc(a)+'"'+(a===e.aksi?" selected":"")+'>'+esc(a)+'</option>').join(""); };
+    const updMapTeks = ()=>{ const rr = rhkById(Number($("#mapRhk").value)); $("#mapRhkTeks").textContent = "RHK " + rr.id + " — " + rr.name; $("#mapAksiTeks").textContent = $("#mapAksi").value || ""; };
+    const fillAksi = ()=>{ const rr = rhkById(Number($("#mapRhk").value)); $("#mapAksi").innerHTML = rr.aksi.map(a=>'<option value="'+esc(a)+'"'+(a===e.aksi?" selected":"")+'>'+esc(a)+'</option>').join(""); updMapTeks(); };
     fillAksi();
     $("#mapRhk").addEventListener("change", fillAksi);
+    $("#mapAksi").addEventListener("change", updMapTeks);
     $("#mapApply").addEventListener("click", ()=>{
       e.rhk = Number($("#mapRhk").value); e.aksi = $("#mapAksi").value;
       const nr = rhkById(e.rhk); e.satuan = nr.satuan || "";
@@ -1863,13 +1873,14 @@ function openEntry(id){
       + '<div class="field"><label for="edMode">Mode kerja</label><select id="edMode"><option value=""'+(e.mode==="WFH"?"":" selected")+'>Kantor</option><option value="WFH"'+(e.mode==="WFH"?" selected":"")+'>WFH</option></select></div>'
       + '<div class="timerow"><div class="field"><label for="edStart">Jam mulai</label><input type="time" id="edStart" value="'+(e.start?e.start.replace(".",":"):"")+'"/></div><div class="field"><label for="edEnd">Jam selesai</label><input type="time" id="edEnd" value="'+(e.end?e.end.replace(".",":"):"")+'"/></div></div>'
       + '<div class="timerow"><div class="field"><label for="edJumlah">Jumlah realisasi</label><input type="number" id="edJumlah" min="0" step="1" value="'+(e.jumlah!=null?e.jumlah:1)+'"/></div><div class="field"><label>Satuan (dari RHK)</label><input id="edSatuan" value="'+esc(e.satuan||(r?r.satuan:"")||"")+'" readonly/></div></div>'
-      + '<div class="field"><label for="edUraian">Uraian pekerjaan</label><input id="edUraian" value="'+esc(e.uraian||"")+'"/></div>'
-      + '<div class="field"><label for="edRealisasi">Realisasi</label><input id="edRealisasi" value="'+esc(e.realisasi||"")+'"/></div>'
+      + '<div class="field"><label for="edUraian">Uraian pekerjaan</label><textarea id="edUraian" rows="3" data-tumbuh>'+esc(e.uraian||"")+'</textarea></div>'
+      + '<div class="field"><label for="edRealisasi">Realisasi</label><textarea id="edRealisasi" rows="3" data-tumbuh>'+esc(e.realisasi||"")+'</textarea></div>'
       + '<p class="small muted" id="edDurasi" style="margin:10px 0 0"></p>'
       + '<button class="btn primary" id="edApply" style="margin-top:12px;min-height:46px">Simpan perubahan entri</button></div>';
     wrapCardAcc(ez.querySelector(".card"), "entriEdit"); // akordion (2026-11-30): formulir ubah terlipat bawaan
     const updDur = ()=>{ const s=$("#edStart").value, en=$("#edEnd").value; const v=jamValid(s.replace(":", "."), en.replace(":", ".")); $("#edDurasi").textContent = v.ok ? "Durasi terhitung: "+fmtDurasi(hitungDurasi(s, en)) : "⚠ "+v.msg; $("#edApply").disabled = !v.ok; };
     $("#edStart").addEventListener("input", updDur); $("#edEnd").addEventListener("input", updDur); updDur();
+    tumbuhkan(ez);
     $("#edApply").addEventListener("click", ()=>{
       e.date = $("#edDate").value || e.date;
       e.mode = $("#edMode").value || "";
@@ -2849,10 +2860,11 @@ function renderRhkMeta(){
   z.innerHTML = '<div class="card"><h3>RHK — satuan, aturan hitung &amp; eviden</h3><p class="small muted" style="margin:0">Mengikuti model Claude: AI hanya menentukan <b>angka</b> realisasi; satuan diambil dari kolom ini. Durasi standar dipakai sebagai estimasi norma bila jam belum terisi. Akses eviden bawaan per RHK bisa ditimpa per entri.</p>'
     + RHKS.map(r=>'<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><b>RHK '+r.id+' — '+esc(r.name)+'</b>'
       + '<div class="timerow"><div class="field"><label>Satuan</label><input data-rm="'+r.id+'" data-k="satuan" value="'+esc(r.satuan||"")+'" placeholder="cth. layanan"/></div><div class="field"><label>Durasi standar (menit)</label><input type="number" min="0" step="5" data-rm="'+r.id+'" data-k="durasiStd" value="'+(r.durasiStd||0)+'"/></div></div>'
-      + '<div class="field"><label>Aturan hitung</label><input data-rm="'+r.id+'" data-k="aturan" value="'+esc(r.aturan||"")+'" placeholder="cth. 1 permohonan = 1 layanan"/></div>'
+      + '<div class="field"><label>Aturan hitung</label><textarea data-rm="'+r.id+'" data-k="aturan" rows="2" data-tumbuh placeholder="cth. 1 permohonan = 1 layanan">'+esc(r.aturan||"")+'</textarea></div>'
       + '<div class="field"><label>Akses eviden bawaan</label><select data-rm="'+r.id+'" data-k="akses"><option value="link"'+(r.akses!=="privat"?" selected":"")+'>Siapa saja dengan link · hanya-lihat</option><option value="privat"'+(r.akses==="privat"?" selected":"")+'>Privat (data sensitif)</option></select></div></div>').join("")
     + '<button class="btn primary" id="rhkMetaSave" style="margin-top:14px;min-height:46px">Simpan pengaturan RHK</button></div>';
   wrapCardAcc(z.querySelector(".card"), "setRhkMeta");
+  tumbuhkan(z);
   $("#rhkMetaSave").addEventListener("click", ()=>{
     z.querySelectorAll("[data-rm]").forEach(inp=>{ const r = RHKS.find(x=>x.id===Number(inp.dataset.rm)); if(!r) return; const k = inp.dataset.k; r[k] = k==="durasiStd" ? Math.max(0, Number(inp.value)||0) : inp.value; });
     saveStore(); renderAll(); renderSettings(); toast("Satuan, aturan hitung & akses RHK tersimpan");
@@ -3031,14 +3043,15 @@ function renderWizard(){
       + fld("Nama lengkap","p_nama",d.profile.nama,"cth. Ardian")
       + fld("NIP","p_nip",d.profile.nip,"cth. 1990xxxxxxxxxxxxxx")
       + fld("Label NIP di laporan","p_labelnip",d.profile.labelNip,"cth. NIP atau NIPPPK")
-      + '<div class="timerow">'+fld("Pangkat / Golongan","p_pangkat",d.profile.pangkat,"cth. Penata · III/c")+fld("Jabatan","p_jabatan",d.profile.jabatan,"cth. Analis …")+'</div>'
-      + fld("Unit kerja","p_unit",d.profile.unit,"cth. Dinas …")
-      + fld("Unit organisasi","p_unitorg",d.profile.unitOrganisasi,"cth. Universitas …")
-      + fld("Nama atasan","p_atasan",d.profile.atasan,"cth. Nama atasan")
-      + '<div class="timerow">'+fld("NIP atasan","p_nipatasan",d.profile.nipAtasan,"cth. 1970xxxxxxxxxxxxxx")+fld("Jabatan atasan","p_jabatanatasan",d.profile.jabatanAtasan,"cth. Kepala …")+'</div>'
+      + '<div class="timerow">'+fld("Pangkat / Golongan","p_pangkat",d.profile.pangkat,"cth. Penata · III/c")+fldArea("Jabatan","p_jabatan",d.profile.jabatan,"cth. Analis …")+'</div>'
+      + fldArea("Unit kerja","p_unit",d.profile.unit,"cth. Dinas …")
+      + fldArea("Unit organisasi","p_unitorg",d.profile.unitOrganisasi,"cth. Universitas …")
+      + fldArea("Nama atasan","p_atasan",d.profile.atasan,"cth. Nama atasan")
+      + '<div class="timerow">'+fld("NIP atasan","p_nipatasan",d.profile.nipAtasan,"cth. 1970xxxxxxxxxxxxxx")+fldArea("Jabatan atasan","p_jabatanatasan",d.profile.jabatanAtasan,"cth. Kepala …")+'</div>'
       + '<button class="btn primary" id="wizSaveProfile" type="button" style="margin-top:14px;min-height:46px">Simpan profil</button>'
       + '</div>';
     bindProfile();
+    tumbuhkan(b);
     $("#wizSaveProfile").addEventListener("click", ()=>{
       PROFILE = lengkapiProfil(Object.assign({}, d.profile));
       saveStore(); renderAll();
@@ -3190,6 +3203,7 @@ function renderWizard(){
       + '<p class="small muted" style="margin-top:10px">Alur harian Anda: <b>Tempel → Catat → Jadi 7 kolom → Pantau → Arsip.</b></p></div>';
   }
   function fld(label,id,val,ph){ return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" value="'+esc(val||"")+'" placeholder="'+esc(ph||"")+'" autocomplete="off"/></div>'; }
+  function fldArea(label,id,val,ph){ return '<div class="field"><label for="'+id+'">'+label+'</label><textarea id="'+id+'" rows="2" data-tumbuh placeholder="'+esc(ph||"")+'" autocomplete="off">'+esc(val||"")+'</textarea></div>'; }
   function sw(label,id,on,sub){ return '<label class="switchrow"><span class="grow"><b style="font-size:15px">'+label+'</b><br/><span class="small muted">'+sub+'</span></span><span class="switch"><input type="checkbox" id="'+id+'"'+(on?" checked":"")+'/><span class="tr"></span></span></label>'; }
   function sumRow(k,v){ return '<div class="rowflex" style="padding:9px 0;border-top:1px solid var(--line)"><span class="muted small grow">'+k+'</span><b style="text-align:right">'+esc(v)+'</b></div>'; }
   function bindProfile(){
@@ -3202,9 +3216,10 @@ function renderWizRhkMeta(){
   z.innerHTML = '<h3>Satuan, aturan hitung, durasi standar &amp; akses eviden</h3><p class="small muted" style="margin:0">Per RHK, mengikuti model Claude — contoh: RHK perizinan bersatuan “layanan” dengan aturan “1 permohonan = 1 layanan”, jadi 5 berkas KRS untuk 1 mahasiswa dihitung 1 layanan, bukan 5.</p>'
     + wizDraft.rhks.map(r=>'<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><b style="font-size:15px">RHK '+r.id+' — '+esc(r.name)+'</b>'
       + '<div class="timerow"><div class="field"><label>Satuan</label><input data-wm="'+r.id+'" data-k="satuan" value="'+esc(r.satuan||"")+'"/></div><div class="field"><label>Durasi standar (mnt)</label><input type="number" min="0" step="5" data-wm="'+r.id+'" data-k="durasiStd" value="'+(r.durasiStd||0)+'"/></div></div>'
-      + '<div class="field"><label>Aturan hitung</label><input data-wm="'+r.id+'" data-k="aturan" value="'+esc(r.aturan||"")+'"/></div>'
+      + '<div class="field"><label>Aturan hitung</label><textarea data-wm="'+r.id+'" data-k="aturan" rows="2" data-tumbuh>'+esc(r.aturan||"")+'</textarea></div>'
       + '<div class="field"><label>Akses eviden</label><select data-wm="'+r.id+'" data-k="akses"><option value="link"'+(r.akses!=="privat"?" selected":"")+'>Siapa saja dengan link · hanya-lihat</option><option value="privat"'+(r.akses==="privat"?" selected":"")+'>Privat (data sensitif)</option></select></div></div>').join("");
   z.querySelectorAll("[data-wm]").forEach(inp=>inp.addEventListener("input", ()=>{ const r = wizDraft.rhks.find(x=>x.id===Number(inp.dataset.wm)); if(!r) return; const k = inp.dataset.k; r[k] = k==="durasiStd" ? Math.max(0, Number(inp.value)||0) : inp.value; }));
+  tumbuhkan(z);
 }
 const SAMPLE_RHK_TEXT = "RHK 1 Terlaksananya pelayanan administrasi perizinan tepat waktu\n - Verifikasi berkas permohonan masuk\n - Input data permohonan ke sistem\n - Menyampaikan hasil verifikasi ke pemohon\nRHK 2 Tersusunnya laporan kegiatan bidang berkala\n - Menyusun draf laporan bulanan\n - Finalisasi laporan triwulan\nRHK 3 Terlaksananya rapat koordinasi dan notulensi\n - Menyusun notulen rapat koordinasi\n - Mengikuti rapat koordinasi bidang\nRHK 4 Terkelolanya arsip dinas dengan tertib\n - Menata arsip tahun berjalan\n - Digitalisasi arsip dinas\n - Menyiapkan daftar arsip inaktif\nRHK 5 Terlaksananya monitoring lapangan berkala\n - Kunjungan monitoring ke lokasi layanan\n - Menyusun laporan hasil monitoring";
 function parseRHK(){
