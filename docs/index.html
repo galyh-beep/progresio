@@ -602,7 +602,11 @@
             <div class="grow"><h2>Arsip</h2><div class="sub">Disimpan 12 bulan</div></div>
             <button class="iconbtn" aria-label="Arsip tersimpan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
           </div>
-          <div class="secttl" style="margin-top:4px">Riwayat entri</div>
+          <div class="seg" id="arsipSubSeg">
+            <button class="on" data-sub="riwayat">Riwayat</button>
+            <button data-sub="arsip">Arsip</button>
+          </div>
+          <div id="arsipSubRiwayat">
           <div class="card" id="riwayatCard" style="padding:14px 16px">
             <div class="field" style="margin-top:0">
               <input id="riwCari" type="search" placeholder="Cari uraian, RHK, tanggal…" aria-label="Cari entri" autocomplete="off">
@@ -615,6 +619,8 @@
             <div id="riwList" style="margin-top:6px"></div>
             <button class="btn ghost" id="riwLebih" style="width:100%;margin-top:10px;display:none">Tampilkan lebih banyak</button>
           </div>
+          </div>
+          <div id="arsipSubArsip" style="display:none">
           <div class="seg" id="arsipSeg">
             <button class="on" data-seg="bulan">Per bulan</button>
             <button data-seg="triwulan">Per triwulan</button>
@@ -633,6 +639,7 @@
             <span>Jangan unggah dokumen rahasia atau berklasifikasi. Cukup foto kegiatan dan dokumen biasa.</span>
           </div>
           <p class="disclaimer">Progresio bukan aplikasi resmi BKN atau KemenPANRB. Hasilnya disalin sendiri ke e-Kinerja atau aplikasi instansi. Isi laporan tetap tanggung jawab pengguna.</p>
+          </div>
         </main>
       </section>
 
@@ -1756,7 +1763,17 @@ function renderArsip(){
   $("#expWord").onclick = ()=>exportWord(sel);
   $("#expZip").onclick = ()=>exportZIP(sel);
   renderRiwayat();
+  showArsipSub();
 }
+/* Sub-tab Arsip (2026-12-01): Riwayat | Arsip — bawaan Riwayat, pilihan
+   diingat selama aplikasi terbuka (seperti arsipMode). */
+let arsipSub = "riwayat";
+function showArsipSub(){
+  $("#arsipSubRiwayat").style.display = arsipSub === "riwayat" ? "" : "none";
+  $("#arsipSubArsip").style.display = arsipSub === "arsip" ? "" : "none";
+  $$("#arsipSubSeg button").forEach(b => b.classList.toggle("on", b.dataset.sub === arsipSub));
+}
+$$("#arsipSubSeg button").forEach(b => b.addEventListener("click", ()=>{ arsipSub = b.dataset.sub; showArsipSub(); }));
 $$("#arsipSeg button").forEach(b=>b.addEventListener("click", ()=>{ $$("#arsipSeg button").forEach(x=>x.classList.toggle("on", x===b)); arsipMode=b.dataset.seg; arsipSel=null; renderArsip(); }));
 $("#riwCari").addEventListener("input", ()=>{ riwCari = $("#riwCari").value; riwTampil = 20; renderRiwayat(); });
 $("#riwBulan").addEventListener("change", ()=>{ riwBulan = $("#riwBulan").value; riwTampil = 20; renderRiwayat(); });
