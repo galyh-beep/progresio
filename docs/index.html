@@ -689,7 +689,7 @@
           <div id="entriEvidenZone"></div>
           <div class="secttl">Foto &amp; file bukti · <span id="buktiCount">0</span></div>
           <div id="entriFiles" style="margin-top:2px"></div>
-          <p class="small muted" style="margin-top:10px">Eviden bisa ditambah kapan saja ke entri yang sudah tersimpan lewat tombol + di atas. Berkas maks 10 MB per berkas. Foto tampil sebagai thumbnail kecil dan thumbnail-nya ikut tersimpan sebagai pratinjau; setelah aplikasi ditutup, lampiran tersimpan sebagai metadata (nama, ukuran, tipe) — isi berkas aslinya perlu dilampirkan ulang.</p>
+          <p class="small muted" style="margin-top:10px">Tambah lewat tombol + di atas · maks 10 MB per berkas · berkas asli perlu dilampirkan ulang setelah aplikasi ditutup (thumbnail-nya tetap tersimpan).</p>
           <p class="small muted" id="entriFileNote" style="display:none;margin-top:10px"></p>
           <div id="entriUpStatus"></div>
           <input type="file" id="entriFileInput" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" style="display:none" />
@@ -1303,7 +1303,7 @@ function renderCdPanel(){
    jadwal, dan rekap terbuka; grafik mingguan & penjelasan panjang terlipat.
    Di Pengaturan semua kartu juga akordion: Koneksi (setKoneksi) terbuka
    bawaan karena paling sering dibutuhkan; kartu lain terlipat bawaan. */
-const ACC_DEFAULTS = { todayEntries:true, dayEntries:true, rekap:true, jadwal:true, week:false, tentang:false, setKoneksi:true, setJadwal:false, setRhkMeta:false, setAiDiag:false, setBiaya:true, setDrive:false, setEviden:false, setData:false };
+const ACC_DEFAULTS = { todayEntries:true, dayEntries:true, rekap:true, jadwal:true, week:false, tentang:false, setKoneksi:true, setJadwal:false, setRhkMeta:false, setAiDiag:false, setBiaya:true, setDrive:false, setEviden:false, setData:false, entriEdit:false, entriFolder:false, arsipAkses:false };
 function accOpen(key){
   const v = UI_STATE.acc[key];
   return v===undefined ? ACC_DEFAULTS[key]!==false : !!v;
@@ -1698,6 +1698,7 @@ function renderArsip(){
     const privN = withLink.length - openN;
     const driveN = ENTRIES.filter(e=>e.driveUrl).length;
     evc.innerHTML = '<h3>Akses eviden</h3><p class="small muted" style="margin:0">'+withLink.length+' entri punya bukti tercatat: <b style="color:var(--ink)">'+openN+' ditandai terbuka via link hanya-lihat</b> untuk e-Kinerja, <b style="color:var(--ink)">'+privN+' privat</b> (data sensitif). Kelola penutupannya dari Pengaturan atau dari halaman tiap entri. '+(driveN ? '<b style="color:var(--ink)">'+driveN+' entri sudah memakai link folder Drive asli dari GAS</b> di kolom 7-nya.' : gasSessionValid() ? 'GAS terhubung — link folder Drive asli tampil di kolom 7 entri begitu evidennya terunggah (Sinkronkan di Pengaturan).' : 'Hubungkan GAS di Pengaturan agar link di kolom 7 menjadi link folder Drive yang asli.')+'</p>';
+    wrapCardAcc(evc, "arsipAkses"); // akordion (2026-11-30): ringkasan akses terlipat bawaan
   }
   $("#exportTitle").textContent = "Ekspor "+sel.label.toLowerCase();
   const nFiles = sel.bukti;
@@ -1785,7 +1786,7 @@ function openEntry(id){
   const ez = $("#entriEditZone");
   if (ez){
     const jv = jamValid(e.start, e.end);
-    ez.innerHTML = '<div class="card" style="margin-top:14px"><h3 style="font-size:15px;margin-bottom:2px">Ubah entri lengkap</h3>'
+    ez.innerHTML = '<div class="card" style="margin-top:14px"><h3 style="font-size:15px;margin-bottom:2px">Ubah entri lengkap'+(jv.ok ? '' : ' <span style="color:var(--amber);font-size:12px">⚠ jam perlu diperbaiki</span>')+'</h3>'
       + '<p class="small muted" style="margin:0">Tanggal, jam, RHK, jumlah, uraian &amp; realisasi bisa diubah. Durasi dihitung ulang dari jam oleh Progresio — bukan dari teks AI.'+(jv.ok?"":' <span class="warnjam" style="color:var(--amber);font-weight:700">⚠ '+esc(jv.msg)+' pada entri ini.</span>')+'</p>'
       + '<div class="field"><label for="edDate">Tanggal</label><input type="date" id="edDate" value="'+e.date+'"/></div>'
       + '<div class="field"><label for="edMode">Mode kerja</label><select id="edMode"><option value=""'+(e.mode==="WFH"?"":" selected")+'>Kantor</option><option value="WFH"'+(e.mode==="WFH"?" selected":"")+'>WFH</option></select></div>'
@@ -1795,6 +1796,7 @@ function openEntry(id){
       + '<div class="field"><label for="edRealisasi">Realisasi</label><input id="edRealisasi" value="'+esc(e.realisasi||"")+'"/></div>'
       + '<p class="small muted" id="edDurasi" style="margin:10px 0 0"></p>'
       + '<button class="btn primary" id="edApply" style="margin-top:12px;min-height:46px">Simpan perubahan entri</button></div>';
+    wrapCardAcc(ez.querySelector(".card"), "entriEdit"); // akordion (2026-11-30): formulir ubah terlipat bawaan
     const updDur = ()=>{ const s=$("#edStart").value, en=$("#edEnd").value; const v=jamValid(s.replace(":", "."), en.replace(":", ".")); $("#edDurasi").textContent = v.ok ? "Durasi terhitung: "+fmtDurasi(hitungDurasi(s, en)) : "⚠ "+v.msg; $("#edApply").disabled = !v.ok; };
     $("#edStart").addEventListener("input", updDur); $("#edEnd").addEventListener("input", updDur); updDur();
     $("#edApply").addEventListener("click", ()=>{
@@ -1813,13 +1815,14 @@ function openEntry(id){
   const vz = $("#entriEvidenZone");
   if (vz){
     const ak = aksesEntry(e);
-    vz.innerHTML = '<div class="card" style="margin-top:14px"><h3 style="font-size:15px;margin-bottom:2px">Folder eviden per kegiatan</h3>'
+    vz.innerHTML = '<div class="card" style="margin-top:14px"><h3 style="font-size:15px;margin-bottom:2px">Folder eviden per kegiatan'+(ak==="privat" ? ' <span class="chip purple">Privat</span>' : '')+'</h3>'
       + '<p class="small muted" style="margin:0">Satu kegiatan = satu folder: <b style="color:var(--ink)">'+esc(folderEviden(e))+'</b>. Semua file bukti entri ini masuk folder itu; kolom Link Bukti Dukung menyimpan satu link folder.</p>'
       + '<p style="margin:10px 0 0">'+(ak==="privat"
         ? '<span class="chip purple">Privat</span> <span class="small muted">Ditandai privat (data sensitif) — folder tidak dibuka untuk umum.</span>'
         : '<span class="chip green">Siapa saja dengan link · hanya-lihat</span> <span class="small muted">Dibuka demi e-Kinerja; folder induk tetap privat.</span>')+'</p>'
       + '<p class="small muted" style="margin:8px 0 0">'+(gasSessionValid() && e.logId ? 'Backend terhubung dan entri ini sudah tersinkron ('+esc(e.logId)+') — tombol di bawah menerapkan perubahan aksesnya <b style="color:var(--ink)">beneran ke folder Drive</b> kegiatan ini.' : 'Penanda tersimpan di perangkat ini; pembukaan/penutupan link Drive-nya diterapkan beneran saat backend terhubung dan entri ini tersinkron (Pengaturan › Koneksi Worker).')+'</p>'
       + '<button class="btn ghost" id="evToggle" style="margin-top:10px;min-height:44px;width:100%">'+(ak==="privat" ? "Buka sebagai link hanya-lihat" : "Tutup akses — jadikan privat")+'</button></div>';
+    wrapCardAcc(vz.querySelector(".card"), "entriFolder"); // akordion (2026-11-30): kartu folder terlipat bawaan
     $("#evToggle").addEventListener("click", async ()=>{
       const baru = ak==="privat" ? "link" : "privat";
       e.akses = baru; saveStore(); renderAll(); openEntry(e.id);
