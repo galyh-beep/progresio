@@ -6,12 +6,14 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Progresio</title>
+    <script>try{var __s=JSON.parse(localStorage.getItem("progresio.store.v1")||"{}");var __t=(__s.settings&&__s.settings.tema)||"sistem";document.documentElement.setAttribute("data-tema",__t);}catch(e){document.documentElement.setAttribute("data-tema","sistem");}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
       :root{
+        color-scheme:light;
         --bg:#F3F5F8; --surface:#FFFFFF; --surface2:#EDF1F6;
         --navy:#122A46; --navy2:#1D3D61; --ink:#152A3E; --muted:#5B7186; --faint:#587089;
         --fs-compact:12px; --fs-small:13px; --fs-body:15px; --fs-title:17px; --fs-page:20px; --fs-stat:24px; --fs-num:32px;
@@ -25,8 +27,18 @@
         --shadow:0 1px 2px rgba(18,42,70,.06),0 4px 14px rgba(18,42,70,.06);
         --radius:14px;
       }
-      @media (prefers-color-scheme: dark){
-        :root{
+      html[data-tema="gelap"]{
+        --bg:#0A141F; --surface:#132539; --surface2:#1A3049;
+        --ink:#E9F1F8; --muted:#9DB2C6; --faint:#6E869C;
+        --line:#22394F;
+        --emerald-bg:#123B2D; --blue-bg:#1B2F57;
+        --amber:#F0B45A; --amber-bg:#3D2E12;
+        --red:#F08A8A; --red-bg:#3E1E1E;
+        --purple:#B79CFF; --purple-bg:#2C2350;
+        --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.3);
+        color-scheme:dark;
+      }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] html[data-tema="sistem"], html:not([data-tema]), html:not([data-tema]) html[data-tema="sistem"], html:not([data-tema]){
           --bg:#0A141F; --surface:#132539; --surface2:#1A3049;
           --ink:#E9F1F8; --muted:#9DB2C6; --faint:#6E869C;
           --line:#22394F;
@@ -35,8 +47,20 @@
           --red:#F08A8A; --red-bg:#3E1E1E;
           --purple:#B79CFF; --purple-bg:#2C2350;
           --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.3);
+          color-scheme:dark;
+        } }
+      html[data-tema="gelap"] html[data-tema="sistem"], html:not([data-tema]){
+          --bg:#0A141F; --surface:#132539; --surface2:#1A3049;
+          --ink:#E9F1F8; --muted:#9DB2C6; --faint:#6E869C;
+          --line:#22394F;
+          --emerald-bg:#123B2D; --blue-bg:#1B2F57;
+          --amber:#F0B45A; --amber-bg:#3D2E12;
+          --red:#F08A8A; --red-bg:#3E1E1E;
+          --purple:#B79CFF; --purple-bg:#2C2350;
+          --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.3);
+          color-scheme:dark;
         }
-      }
+      html[data-tema="terang"]{color-scheme:light;}
       *{box-sizing:border-box}
       html{-webkit-text-size-adjust:100%}
       body{
@@ -46,7 +70,8 @@
       }
       @media (min-width:560px){
         body{background:#0D1E33}
-        @media (prefers-color-scheme: light){ body{background:#D8E0EA} }
+        @media (prefers-color-scheme: light){ html[data-tema="sistem"] body, html:not([data-tema]) body{background:#D8E0EA} }
+        html[data-tema="terang"] body{background:#D8E0EA}
       }
       button,[role="button"],select,summary,input:not([type="checkbox"]):not([type="radio"]),textarea{font-family:inherit}
       button{cursor:pointer}
@@ -62,7 +87,8 @@
       /* ---------- Header ---------- */
       .topbar{display:flex;align-items:center;gap:12px;padding:16px 16px 4px}
       .avatar{width:46px;height:46px;border-radius:12px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex:none}
-      @media (prefers-color-scheme: dark){ .avatar{background:var(--navy2)} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .avatar, html:not([data-tema]) .avatar{background:var(--navy2)} }
+      html[data-tema="gelap"] .avatar{background:var(--navy2)}
       .topbar .who{flex:1;min-width:0}
       .topbar .who b{font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .topbar .who span{color:var(--muted);font-size:13px}
@@ -77,11 +103,13 @@
       .muted{color:var(--muted)} .small{font-size:var(--fs-small)}
       .chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
       .chip.green{background:var(--emerald-bg);color:var(--emerald-dark)}
-      @media (prefers-color-scheme: dark){ .chip.green{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .chip.green, html:not([data-tema]) .chip.green{color:#5ED3A5} }
+      html[data-tema="gelap"] .chip.green{color:#5ED3A5}
       .chip.amber{background:var(--amber-bg);color:var(--amber)}
       .chip.red{background:var(--red-bg);color:var(--red)}
       .chip.blue{background:var(--blue-bg);color:var(--blue)}
-      @media (prefers-color-scheme: dark){ .chip.blue{color:#8FB0F5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .chip.blue, html:not([data-tema]) .chip.blue{color:#8FB0F5} }
+      html[data-tema="gelap"] .chip.blue{color:#8FB0F5}
       .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;border-radius:12px;font-weight:700;font-size:15px;padding:12px 18px;min-height:48px;text-decoration:none}
       .btn svg{width:18px;height:18px;flex:none}
       .btn.primary{background:var(--blue);color:#fff;width:100%}
@@ -145,7 +173,8 @@
       .costbar{height:10px;border-radius:6px;background:var(--surface2);overflow:hidden;margin-top:10px}
       .costbar i{display:block;height:100%;background:var(--emerald);border-radius:6px}
       .closedbox{background:var(--emerald-bg);border-radius:12px;padding:13px 15px;margin-top:12px;color:var(--emerald-dark);font-weight:700;font-size:15px}
-      @media (prefers-color-scheme: dark){ .closedbox{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .closedbox, html:not([data-tema]) .closedbox{color:#5ED3A5} }
+      html[data-tema="gelap"] .closedbox{color:#5ED3A5}
 
       /* ---------- Catat card ---------- */
       .catat{background:var(--blue);border-radius:var(--radius);padding:16px;margin-top:14px;color:#fff;box-shadow:var(--shadow)}
@@ -165,7 +194,8 @@
       .thumb{width:52px;height:52px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--blue-bg);color:var(--blue)}
       .thumb svg{width:24px;height:24px}
       .thumb.photo{background:var(--emerald-bg);color:var(--emerald-dark)}
-      @media (prefers-color-scheme: dark){ .thumb.photo{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .thumb.photo, html:not([data-tema]) .thumb.photo{color:#5ED3A5} }
+      html[data-tema="gelap"] .thumb.photo{color:#5ED3A5}
       .entry .meta{font-size:13px;color:var(--muted);font-weight:600}
       .entry .ttl{font-weight:700;font-size:15px;margin:1px 0 5px}
       .entry .tags{display:flex;gap:6px;flex-wrap:wrap}
@@ -185,7 +215,8 @@
       .day.empty{background:transparent}
       .day.has{background:var(--emerald-bg)}
       .day.full{background:var(--emerald-bg);color:var(--emerald-dark)}
-      @media (prefers-color-scheme: dark){ .day.full{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .day.full, html:not([data-tema]) .day.full{color:#5ED3A5} }
+      html[data-tema="gelap"] .day.full{color:#5ED3A5}
       .day.part{background:var(--amber-bg);color:var(--amber)}
       .day.libur{background:var(--purple-bg);color:var(--purple)}
       .day.full::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--emerald);margin-top:2px}
@@ -200,7 +231,8 @@
       .day.sel{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)}
       .day.sel::after{background:#fff}
       .day .wfhmark{font-size:9px;font-weight:800;letter-spacing:.05em;line-height:1;color:var(--blue);margin-top:2px}
-      @media (prefers-color-scheme: dark){ .day .wfhmark{color:#8FB0F5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .day .wfhmark, html:not([data-tema]) .day .wfhmark{color:#8FB0F5} }
+      html[data-tema="gelap"] .day .wfhmark{color:#8FB0F5}
       .day.sel .wfhmark{color:#fff}
       .legend{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--muted);flex-wrap:wrap}
       .legend i{width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:5px}
@@ -240,11 +272,13 @@
       .monthgrid i{flex:1;height:13px;border-radius:3px;background:var(--surface2);display:block}
       .monthgrid i.on{background:var(--emerald)}
       .monthgrid i.off{background:#F2C4C4}
-      @media (prefers-color-scheme: dark){ .monthgrid i.off{background:#5A2B2B} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .monthgrid i.off, html:not([data-tema]) .monthgrid i.off{background:#5A2B2B} }
+      html[data-tema="gelap"] .monthgrid i.off{background:#5A2B2B}
       .monthgrid i.future{background:var(--surface2)}
       .scorerow{border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;margin-top:12px;background:var(--surface)}
       .scorerow.alert{border-color:#EFC5C5;background:var(--red-bg)}
-      @media (prefers-color-scheme: dark){ .scorerow.alert{border-color:#5A2B2B} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .scorerow.alert, html:not([data-tema]) .scorerow.alert{border-color:#5A2B2B} }
+      html[data-tema="gelap"] .scorerow.alert{border-color:#5A2B2B}
       .scorerow .sc{font-size:20px;font-weight:800}
       .disclaimer{font-size:13px;color:var(--muted);margin-top:16px;line-height:1.55}
 
@@ -254,7 +288,8 @@
       .seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
       .monthcard{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-top:12px;background:var(--surface);width:100%;text-align:left;color:var(--ink);box-shadow:var(--shadow)}
       .monthcard.sel{background:var(--blue-bg);border-color:#B9CCF2}
-      @media (prefers-color-scheme: dark){ .monthcard.sel{border-color:#33508F} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .monthcard.sel, html:not([data-tema]) .monthcard.sel{border-color:#33508F} }
+      html[data-tema="gelap"] .monthcard.sel{border-color:#33508F}
       .monthcard b{font-size:17px}
       .monthcard .cnt{color:var(--muted);font-size:13px}
       .expgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -350,19 +385,22 @@
       .gaspanel .field label{margin-top:10px}
       .matchbox{border:1.5px solid var(--emerald);background:var(--emerald-bg);border-radius:12px;padding:12px 14px;margin-top:14px}
       .matchbox .cap{font-size:13px;font-weight:800;color:var(--emerald-dark)}
-      @media (prefers-color-scheme: dark){ .matchbox .cap{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .matchbox .cap, html:not([data-tema]) .matchbox .cap{color:#5ED3A5} }
+      html[data-tema="gelap"] .matchbox .cap{color:#5ED3A5}
       .matchbox b{display:block;margin-top:2px}
 
       /* ---------- Entri jadi (7 kolom) ---------- */
       .kolom{display:flex;gap:12px;padding:13px 0;border-top:1px solid var(--line);align-items:flex-start}
       .kolom:first-of-type{border-top:none}
       .kolom .num{width:26px;height:26px;border-radius:8px;background:var(--blue-bg);color:var(--blue);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
-      @media (prefers-color-scheme: dark){ .kolom .num{color:#8FB0F5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .kolom .num, html:not([data-tema]) .kolom .num{color:#8FB0F5} }
+      html[data-tema="gelap"] .kolom .num{color:#8FB0F5}
       .kolom .cap{font-size:13px;font-weight:800;color:var(--muted)}
       .kolom .val{font-weight:700;margin-top:1px;word-break:break-word}
       .kolom .val.mono{font-weight:500;font-size:13px}
       .copybtn{flex:none;background:var(--blue-bg);color:var(--blue);border:none;border-radius:9px;padding:8px 12px;font-weight:700;font-size:13px;display:inline-flex;gap:6px;align-items:center;min-height:38px}
-      @media (prefers-color-scheme: dark){ .copybtn{color:#8FB0F5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .copybtn, html:not([data-tema]) .copybtn{color:#8FB0F5} }
+      html[data-tema="gelap"] .copybtn{color:#8FB0F5}
       .copybtn svg{width:14px;height:14px}
       .copybtn.done{background:var(--emerald-bg);color:var(--emerald-dark)}
       .linkbox{border:1.5px solid var(--blue);border-radius:12px;padding:12px;text-align:center;color:var(--blue);font-weight:700;width:100%;background:var(--surface);display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px}
@@ -383,7 +421,8 @@
       .rhkitem{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line);width:100%;background:none;border-left:none;border-right:none;border-bottom:none;text-align:left;color:var(--ink);cursor:pointer}
       .rhkitem:first-of-type{border-top:none}
       .rhktag{background:var(--blue-bg);color:var(--blue);font-weight:800;font-size:13px;border-radius:7px;padding:4px 8px;flex:none}
-      @media (prefers-color-scheme: dark){ .rhktag{color:#8FB0F5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .rhktag, html:not([data-tema]) .rhktag{color:#8FB0F5} }
+      html[data-tema="gelap"] .rhktag{color:#8FB0F5}
       .switchrow{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line)}
       .switchrow:first-of-type{border-top:none}
       .switch{margin-left:auto;position:relative;width:50px;height:30px;flex:none}
@@ -405,7 +444,8 @@
       .syncchip.ok .dot{background:var(--emerald)}
       .syncchip.err{color:var(--red)}
       .syncchip.err .dot{background:var(--red)}
-      @media (prefers-color-scheme: dark){ .syncchip.ok{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .syncchip.ok, html:not([data-tema]) .syncchip.ok{color:#5ED3A5} }
+      html[data-tema="gelap"] .syncchip.ok{color:#5ED3A5}
       .syncchip svg{width:13px;height:13px;flex:none;opacity:.65}
       .syncchip.warn{color:var(--amber)}
       .syncchip.warn .dot{background:var(--amber-dot)}
@@ -434,11 +474,13 @@
       .backbtn{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-weight:700;color:var(--ink);min-height:40px;margin-top:14px}
       .backbtn svg{width:16px;height:16px}
       .okbox{background:var(--emerald-bg);border-radius:var(--radius);padding:13px 15px;margin-top:14px;color:var(--emerald-dark);font-weight:600;font-size:15px;display:flex;gap:9px;align-items:flex-start}
-      @media (prefers-color-scheme: dark){ .okbox{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .okbox, html:not([data-tema]) .okbox{color:#5ED3A5} }
+      html[data-tema="gelap"] .okbox{color:#5ED3A5}
       .okbox svg{width:19px;height:19px;flex:none;margin-top:1px}
       .aistatus{display:flex;gap:9px;align-items:flex-start;font-size:13px;margin-top:14px;padding:11px 13px;border-radius:12px;background:var(--surface2);color:var(--muted)}
       .aistatus.on{background:var(--emerald-bg);color:var(--emerald-dark)}
-      @media (prefers-color-scheme: dark){ .aistatus.on{color:#5ED3A5} }
+      @media (prefers-color-scheme: dark){ html[data-tema="sistem"] .aistatus.on, html:not([data-tema]) .aistatus.on{color:#5ED3A5} }
+      html[data-tema="gelap"] .aistatus.on{color:#5ED3A5}
       .aistatus svg{width:17px;height:17px;flex:none;margin-top:1px}
       .btn[disabled]{opacity:.55;pointer-events:none}
       .chip.purple{background:var(--purple-bg);color:var(--purple)}
@@ -462,6 +504,7 @@
           <div class="avatar" id="avatarInit">I</div>
           <div class="who"><b id="greetName">Pagi, Insan ASN</b><span id="todayLabel">—</span></div>
           <button class="iconbtn" id="bellBtn" aria-label="Pengingat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="dot"></span></button>
+          <button class="iconbtn" id="temaBtn" aria-label="Mode tampilan — ketuk untuk ganti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>
           <button class="iconbtn" id="gearBtn" aria-label="Pengaturan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         </div>
         <main>
@@ -649,6 +692,7 @@
         <main>
           <button class="backbtn" data-back style="margin-top:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Kembali</button>
           <div class="pagehead"><h2>Pengaturan</h2><div class="sub">Semua konfigurasi awal dari sini — tanpa buka Sheets.</div></div>
+          <div class="card" id="temaCard"></div>
           <div id="setList"></div>
           <div id="rhkMetaZone"></div>
           <div class="card" id="jadwalSetCard"></div>
@@ -945,7 +989,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1100,7 +1144,7 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
   /* Migrasi backend sekali jalan (2026-11-26): penyimpanan lama yang masih
      menunjuk URL GAS (atau kosong) dialihkan ke Worker bawaan, dan token
      sesi PIN lama dibuang karena tidak berlaku di Worker — pengguna masuk
@@ -1133,7 +1177,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"Ardian", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -1181,6 +1225,41 @@ function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("sh
    bukan terpotong satu baris seperti input. */
 function autoTumbuh(el){ if(!el) return; el.style.height="auto"; el.style.height=Math.min(el.scrollHeight,260)+"px"; }
 function tumbuhkan(scope){ (scope||document).querySelectorAll("textarea[data-tumbuh]").forEach(t=>{ autoTumbuh(t); t.addEventListener("input", ()=>autoTumbuh(t)); }); }
+/* Tema tampilan (2026-12-01): terang / gelap / ikuti perangkat. Pilihan
+   tersimpan di SETTINGS.tema (ikut sinkron seperti pengaturan lain) dan
+   diterapkan lewat atribut data-tema di <html>; skrip kecil di <head>
+   memasangnya sebelum cat pertama supaya tidak berkedip. Tombol di bar
+   atas Hari ini mengganti mode satu ketuk (sistem → terang → gelap);
+   kartu Tampilan di Pengaturan memilih langsung ketiganya. */
+const TEMA_IKON = {
+  terang: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+  gelap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  sistem: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'
+};
+const TEMA_LABEL = { terang:"terang", gelap:"gelap", sistem:"ikuti perangkat" };
+function temaAktif(){ return (SETTINGS.tema==="terang"||SETTINGS.tema==="gelap") ? SETTINGS.tema : "sistem"; }
+function applyTema(){
+  const t = temaAktif();
+  document.documentElement.setAttribute("data-tema", t);
+  const b = $("#temaBtn");
+  if (b){ b.innerHTML = TEMA_IKON[t]; b.setAttribute("aria-label", "Mode tampilan: "+TEMA_LABEL[t]+" — ketuk untuk ganti"); }
+}
+function setTema(t){
+  SETTINGS.tema = t; saveStore(); applyTema(); renderTemaCard();
+  toast("Mode tampilan: "+TEMA_LABEL[t]);
+  gasAutoSync();
+}
+function temaBerikutnya(){
+  const urutan = ["sistem","terang","gelap"];
+  setTema(urutan[(urutan.indexOf(temaAktif())+1)%urutan.length]);
+}
+function renderTemaCard(){
+  const z = $("#temaCard"); if(!z) return;
+  const t = temaAktif();
+  z.innerHTML = '<h3>Tampilan</h3><p class="small muted" style="margin:0">Terang, gelap, atau mengikuti pengaturan perangkat.</p>'
+    + '<div class="seg" id="temaSeg" style="margin-top:12px"><button data-tema="terang"'+(t==="terang"?' class="on"':"")+'>Terang</button><button data-tema="gelap"'+(t==="gelap"?' class="on"':"")+'>Gelap</button><button data-tema="sistem"'+(t==="sistem"?' class="on"':"")+'>Ikuti perangkat</button></div>';
+  $$("#temaSeg button").forEach(b=>b.addEventListener("click", ()=>setTema(b.dataset.tema)));
+}
 async function copyText(txt, msg){
   try{ await navigator.clipboard.writeText(txt); }
   catch(e){ const ta=document.createElement("textarea"); ta.value=txt; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(_){} ta.remove(); }
@@ -2851,6 +2930,7 @@ function renderSettings(){
   ).join("") + '<button class="btn primary" id="openWizard" style="margin-top:16px">Buka wizard konfigurasi awal</button>';
   $$("#setList [data-wiz]").forEach(b=>b.addEventListener("click", ()=>openWizard(Number(b.dataset.wiz))));
   $("#openWizard").addEventListener("click", ()=>openWizard(0));
+  renderTemaCard();
   renderRhkMeta(); renderJadwalSettings(); renderAiDiag(); renderBiayaCard(); renderGasCard(); renderDriveFolderCard(); renderEvidenSettings();
   updateStorageStatus();
   applyAccordions();
@@ -3254,6 +3334,7 @@ $("#wizNext").addEventListener("click", ()=>{
   toast("Pengaturan tersimpan di perangkat ini. Selamat bekerja, "+namaSapaan()+"!");
 });
 $("#gearBtn").addEventListener("click", ()=>{ show("set"); renderSettings(); });
+$("#temaBtn").addEventListener("click", temaBerikutnya);
 $("#syncChip").addEventListener("click", ()=>{
   /* Sesi berakhir → ke kartu Koneksi (tempat masuk). Koneksi terputus →
      coba sinkron lagi langsung. Keadaan lain → kartu Koneksi seperti biasa. */
@@ -4490,6 +4571,7 @@ function renderAll(){ renderToday(); renderCountdown(); renderBiayaStrip(); rend
 renderSheetFiles();
 checkSessionExpiry(); // pemicu boot: sesi tersimpan yang sudah lewat masa berlakunya langsung ketahuan
 initAccordions();
+applyTema(); // ikon tombol tema di bar atas mengikuti pilihan tersimpan
 renderAll();
 if (dataMode!=="sample") $("#sampleBanner").style.display="none";
 updateStorageStatus();
