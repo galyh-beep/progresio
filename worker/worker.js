@@ -1756,11 +1756,33 @@ async function ambilEvidenTunggu_(env, idLog, fileId) {
   return { base64: btoa(s), nama: cocok.nama || 'eviden-telegram', mime: cocok.mime || 'application/octet-stream', ukuran: dl.ukuran || cocok.ukuran || 0 };
 }
 /* Nama/mime lampiran Telegram: foto tidak punya file_name/mime_type (selalu
-   JPEG), video tidak punya file_name — jadi ditebak dari jenis pesannya. */
+   JPEG), video tidak punya file_name — jadi ditebak dari jenis pesannya.
+   Foto/video yang dikirim Telegram selalu bernama sama ('foto-telegram.jpg'),
+   jadi ditambah stempel kirim WIB + ujung file_id supaya tiap berkas unik
+   di folder Drive — tiga foto tidak lagi bernama sama dan tetap bisa
+   dicocokkan ke drafnya. */
+function stempelNamaBerkas_(msg, lampiran) {
+  // 'YYYYMMDD-HHMMSS' WIB dari waktu kirim pesan Telegram (msg.date, detik Unix).
+  let stempel = '';
+  const detik = Number(msg && msg.date) || 0;
+  if (detik > 0) {
+    const f = new Intl.DateTimeFormat('en-CA', {
+      timeZone: ZONA_WAKTU, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    const p = {};
+    f.formatToParts(new Date(detik * 1000)).forEach((x) => { p[x.type] = x.value; });
+    const jam = p.hour === '24' ? '00' : p.hour;
+    stempel = `${p.year}${p.month}${p.day}-${jam}${p.minute}${p.second}`;
+  }
+  // Ujung file_id (unik per berkas) — jaga-jaga dua foto terkirim di detik yang sama.
+  const ekor = String((lampiran && lampiran.file_id) || '').replace(/[^A-Za-z0-9]/g, '').slice(-4);
+  return (stempel ? '-' + stempel : '') + (ekor ? '-' + ekor : '');
+}
 function namaLampiran_(msg, lampiran) {
   if (lampiran.file_name) return lampiran.file_name;
-  if (msg.video && lampiran === msg.video) return 'video-telegram.mp4';
-  if (msg.photo && msg.photo.length && lampiran === msg.photo[msg.photo.length - 1]) return 'foto-telegram.jpg';
+  if (msg.video && lampiran === msg.video) return 'video-telegram' + stempelNamaBerkas_(msg, lampiran) + '.mp4';
+  if (msg.photo && msg.photo.length && lampiran === msg.photo[msg.photo.length - 1]) return 'foto-telegram' + stempelNamaBerkas_(msg, lampiran) + '.jpg';
   return 'lampiran-telegram';
 }
 function mimeLampiran_(msg, lampiran) {
@@ -1897,6 +1919,27 @@ async function telegramHapusPesan_(env, chatId, messageId) {
       signal: AbortSignal.timeout(15000) });
     return true;
   } catch (e) { return false; }
+}
+/* Reaksi 👌🏻 pada pesan berkas yang berhasil diterima sebagai eviden
+   (setMessageReaction — bot boleh 1 reaksi per pesan). Telegram mengirim
+   👌🏻 sebagai 👌 (daftar reaksi resminya tanpa skin tone); bila ditolak,
+   coba lagi dengan 👌 polos. Gagal reaksi tidak pernah menggagalkan alur
+   berkas — best-effort, tanpa balasan tambahan. */
+async function telegramReaksiEviden_(env, chatId, messageId) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || !chatId || !messageId) return false;
+  for (const emoji of ['👌🏻', '👌']) {
+    try {
+      const r = await fetch('https://api.telegram.org/bot' + token + '/setMessageReaction', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, message_id: messageId,
+          reaction: [{ type: 'emoji', emoji }] }),
+        signal: AbortSignal.timeout(15000) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) return true;
+    } catch (e) { /* coba emoji berikut */ }
+  }
+  return false;
 }
 async function telegramUnduhBerkas_(env, fileId) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '');
@@ -2105,6 +2148,7 @@ async function tanganiBerkasTanpaCatatan_(env, chatId, msg, lampiran) {
       await tulisDraf_(env, idAktif, dAktif);
       await ubahKartu_(env, dAktif);
       await telegramKirim_(env, chatId, '📎 Berkas "' + nama + '" ditambahkan ke draf ' + idAktif + ' — ikut menjadi bukti bila draf disimpan.');
+      await telegramReaksiEviden_(env, chatId, msg.message_id);
       return { telegram: 'berkas-ke-draf', drafId: idAktif };
     }
   }
@@ -2113,6 +2157,7 @@ async function tanganiBerkasTanpaCatatan_(env, chatId, msg, lampiran) {
   if (sesi && sesi.idLog) {
     await tambahEvidenTunggu_(env, sesi.idLog, satu);
     await telegramKirim_(env, chatId, '📎 Berkas "' + nama + '" diterima sebagai bukti tambahan untuk ' + sesi.idLog + '. Berkas akan diunggah ke folder Drive kegiatan saat aplikasi Progresio dibuka. Kirim berkas lain bila masih ada, atau /selesai bila sudah cukup.');
+    await telegramReaksiEviden_(env, chatId, msg.message_id);
     return { telegram: 'berkas-ke-entri', idLog: sesi.idLog };
   }
   // (c) Tidak ada draf/sesi: tahan berkas, tanya dicatat sebagai apa.
@@ -2125,6 +2170,7 @@ async function tanganiBerkasTanpaCatatan_(env, chatId, msg, lampiran) {
   await tulisStaging_(env, chatId, staging);
   const daftarNama = staging.map((f) => '• ' + f.nama).join('\n');
   await telegramKirim_(env, chatId, '📎 Berkas diterima dan saya tahan dulu:\n' + daftarNama + '\n\nMau dicatat sebagai bukti untuk kegiatan apa? Kirim catatan kinerjanya — misalnya "Melayani 5 permohonan surat 08.00–12.00" — dan berkas ini akan ikut menjadi bukti kegiatan itu.');
+  await telegramReaksiEviden_(env, chatId, msg.message_id);
   return { telegram: 'berkas-staging', jumlah: staging.length };
 }
 async function tanganiUpdateTelegram_(env, update, secretHeader) {
@@ -2189,6 +2235,7 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   const berkas = [];
   const evidenFile = []; // foto/dokumen/video yang menunggu diunggah ke Drive lewat PWA
   let adaSuara = false;
+  let berkasPesanIni = false; // berkas milik pesan ini sendiri (bukan dari staging) berhasil diunduh
   try {
     const lampiran = msg.document || msg.video || (msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1] : null);
     if (lampiran && lampiran.file_id) {
@@ -2196,6 +2243,7 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
         namaLampiran_(msg, lampiran), mimeLampiran_(msg, lampiran));
       if (b) {
         berkas.push(b);
+        berkasPesanIni = true;
         evidenFile.push({ fileId: lampiran.file_id, nama: namaLampiran_(msg, lampiran), mime: mimeLampiran_(msg, lampiran), ukuran: lampiran.file_size || 0 });
       }
     }
@@ -2282,6 +2330,7 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
     const teksKartu = await teksKartuDraf_(env, tersimpan);
     const pesanId = await telegramKirim_(env, chatId, teksKartu, keyboardDraf_(tersimpan));
     await simpanPesanDraf_(env, draf.drafId, pesanId, chatId);
+    if (berkasPesanIni) await telegramReaksiEviden_(env, chatId, msg.message_id);
     if (env.PROGRESIO_KV) {
       await env.PROGRESIO_KV.put('aktif:' + chatId, draf.drafId, { expirationTtl: 6 * 3600 });
       if (pesanId) await env.PROGRESIO_KV.put('pesan:' + pesanId, draf.drafId, { expirationTtl: 6 * 3600 });
@@ -2293,6 +2342,7 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
     (d.jamLengkap ? ' (' + d.jamMulai + '–' + d.jamSelesai + ')' : ' — jam belum lengkap')).join('\n');
   await telegramKirim_(env, chatId, 'Draf Progresio (' + draf.drafId + '):\n' + ringkas +
     '\n\nBalas SIMPAN ' + draf.drafId + ' untuk mencatat, atau BATAL ' + draf.drafId + ' untuk membatalkan.');
+  if (berkasPesanIni) await telegramReaksiEviden_(env, chatId, msg.message_id);
   return { telegram: 'draf-dibuat', drafId: draf.drafId, jumlahDraf: draf.jumlahDraf };
 }
 
