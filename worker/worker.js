@@ -1522,6 +1522,7 @@ async function simpanDraf_(env, draf) {
   const id = idBaru_('DRF-');
   if (env.PROGRESIO_KV) {
     await env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
+    await jagaDraf_(env, id, draf, draf.chatId);
   }
   return id;
 }
@@ -1531,7 +1532,25 @@ async function ambilDraf_(env, id) {
   return raw ? JSON.parse(raw) : null;
 }
 async function hapusDraf_(env, id) {
-  if (env.PROGRESIO_KV) await env.PROGRESIO_KV.delete('draf:' + id);
+  if (env.PROGRESIO_KV) {
+    await env.PROGRESIO_KV.delete('draf:' + id);
+    await env.PROGRESIO_KV.delete('jaga:' + id);
+  }
+}
+/* Penjaga kedaluwarsa draf: kunci `jaga:<id>` hidup 7 jam (1 jam lebih lama
+   dari draf 6 jam) supaya Cron per jam bisa memberitahu saat draf habis
+   masanya. Diperbarui setiap draf ditulis ulang; dihapus bersama draf saat
+   draf disimpan/dibatalkan/diganti — jadi pemberitahuan hanya untuk draf
+   yang benar-benar kedaluwarsa tanpa disimpan. */
+async function jagaDraf_(env, id, draf, chatId) {
+  if (!env.PROGRESIO_KV || !id) return;
+  const d = draf || {};
+  const pertama = (d.items || [])[0] || {};
+  await env.PROGRESIO_KV.put('jaga:' + id, JSON.stringify({
+    drafId: id,
+    chatId: String(chatId || d.chatId || env.TELEGRAM_CHAT_ID || ''),
+    ringkas: bersihTeks_(pertama.uraian || '', 80),
+  }), { expirationTtl: 7 * 3600 });
 }
 /* Catat message_id pesan draf ke rekaman draf (KV), supaya SIMPAN/BATAL
    lewat ketik juga bisa menutup tombol di pesan draf itu. */
@@ -1542,6 +1561,7 @@ async function simpanPesanDraf_(env, id, pesanId, chatId) {
   draf.pesanId = pesanId;
   if (chatId) draf.chatId = chatId;
   await env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
+  await jagaDraf_(env, id, draf, chatId);
 }
 async function prosesJadiDraf_(env, payload) {
   payload = payload || {};
@@ -1647,7 +1667,7 @@ const TEKS_BANTUAN_TELEGRAM =
   '/start — pesan ini\n' +
   '/status — RHK aktif & entri hari ini\n' +
   '/bantuan — pesan ini\n\n' +
-  'Kanal utama tetap aplikasi Progresio (PWA). Draf berlaku 6 jam.';
+  'Kanal utama tetap aplikasi Progresio (PWA). Draf berlaku 6 jam — bila habis masanya tanpa disimpan, bot mengirim pemberitahuan.';
 /* Tanggal WIB (UTC+7) dari sebuah Date — server berjalan di UTC. */
 function tanggalWib_(d) {
   return new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -1772,7 +1792,8 @@ async function telegramUnduhBerkas_(env, fileId) {
    tombol Simpan disembunyikan sampai RHK dipilih. */
 function tulisDraf_(env, id, draf) {
   if (!env.PROGRESIO_KV || !id || !draf) return Promise.resolve();
-  return env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 });
+  return env.PROGRESIO_KV.put('draf:' + id, JSON.stringify(draf), { expirationTtl: 6 * 3600 })
+    .then(() => jagaDraf_(env, id, draf, draf.chatId));
 }
 /* Hal-hal yang masih kurang di draf (untuk baris peringatan kartu). */
 function daftarKurang_(draf) {
@@ -2062,6 +2083,41 @@ const TENGGAT_INGAT_ = [
   { tanggal: '2026-12-31', label: 'Triwulan IV ditutup' },
   { tanggal: '2027-01-15', label: 'Batas akhir entri Triwulan IV' },
 ];
+/* Cron per jam: beritahu pemilik bila ada draf yang kedaluwarsa (6 jam)
+   tanpa disimpan. Kunci `jaga:` hidup 7 jam, jadi pemeriksa punya jendela
+   ~1 jam setelah draf habis untuk mengirim pemberitahuan — sekali saja.
+   Draf yang masih hidup, sudah disimpan, atau sudah dibatalkan tidak
+   diberitahukan. Bila pengiriman gagal, kunci jaga dibiarkan supaya Cron
+   jam berikutnya mencoba lagi (sampai kunci itu sendiri kedaluwarsa). */
+async function kirimPemberitahuanDrafKedaluwarsa_(env) {
+  const kv = env.PROGRESIO_KV;
+  if (!kv || !String(env.TELEGRAM_BOT_TOKEN || '')) return { diperiksa: 0, diberitahu: 0 };
+  let diperiksa = 0, diberitahu = 0, cursor;
+  for (let putaran = 0; putaran < 5; putaran++) {
+    const daftar = await kv.list({ prefix: 'jaga:', cursor });
+    for (const k of (daftar.keys || [])) {
+      diperiksa++;
+      const id = String(k.name || '').slice(5);
+      if (!id) continue;
+      if (await kv.get('draf:' + id)) continue; // draf masih hidup
+      const raw = await kv.get(k.name);
+      let info = {};
+      try { info = JSON.parse(raw || '{}'); } catch (e) { info = {}; }
+      const chatId = String(info.chatId || env.TELEGRAM_CHAT_ID || '');
+      if (!chatId) { await kv.delete(k.name); continue; }
+      const ringkas = info.ringkas ? ' — ' + info.ringkas : '';
+      const ok = await telegramKirim_(env, chatId,
+        '⏰ Draf Progresio (' + id + ') sudah kedaluwarsa' + ringkas + '.\n\n' +
+        'Masa berlaku draf 6 jam sudah habis tanpa disimpan, jadi draf ini tidak lagi bisa disimpan. ' +
+        'Kirim ulang laporannya bila masih mau dicatat.');
+      if (ok) { await kv.delete(k.name); diberitahu++; }
+    }
+    if (daftar.list_complete) break;
+    cursor = daftar.cursor;
+    if (!cursor) break;
+  }
+  return { diperiksa, diberitahu };
+}
 async function kirimPengingatTenggat_(env) {
   const chatId = String(env.TELEGRAM_CHAT_ID || '');
   if (!chatId || !String(env.TELEGRAM_BOT_TOKEN || '')) {
@@ -2759,8 +2815,12 @@ export default {
       return hasilGagal_(err.message || String(err), 'SERVER', request, env);
     }
   },
-  // Cron Trigger Batch 3: pengingat tenggat H-3/H-1 (lihat kirimPengingatTenggat_).
+  // Cron Trigger Batch 3: pengingat tenggat H-3/H-1 (harian 00:00 UTC)
+  // + pemberitahuan draf kedaluwarsa (per jam).
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(kirimPengingatTenggat_(env));
+    ctx.waitUntil((async () => {
+      await kirimPengingatTenggat_(env);
+      await kirimPemberitahuanDrafKedaluwarsa_(env);
+    })());
   },
 };
