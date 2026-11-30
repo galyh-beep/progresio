@@ -2055,6 +2055,14 @@ function renderAiStatus(state){
   else { el.className="aistatus"; el.innerHTML = AI_ICON+'<span>Belum ada kunci Gemini — memakai <b>pencocokan kata kunci lokal</b> di perangkat. Isi kunci lewat Pengaturan › Koneksi backend &amp; Gemini untuk menyalakan otak AI.</span>'; }
 }
 function fileToB64(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(file); }); }
+/* base64 -> Blob (kebalikan fileToB64): dipakai untuk eviden bot yang
+   isinya diunduh dari Worker sebagai base64. */
+function b64ToBlob(b64, mime){
+  const bin = atob(b64 || "");
+  const arr = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime || "application/octet-stream" });
+}
 const AI_MODELS = ["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"];
 function modelOrder(){
   const utama = SETTINGS.modelUtama && AI_MODELS.includes(SETTINGS.modelUtama) ? SETTINGS.modelUtama : "gemini-3.5-flash-lite";
@@ -3464,6 +3472,16 @@ function pendingUploadFiles(){
       else if (f.upState==="pending" && f.file) out.pending.push({ e:e, f:f });
     });
   });
+  /* Eviden dari bot Telegram yang menunggu diunggah (BOT_EVIDEN, sumbernya
+     daftar tunggu Worker): tampil di tempat yang sama dengan eviden lokal
+     supaya gagalnya terlihat dan tombol "Coba unggah ulang" ikut jalan. */
+  (BOT_EVIDEN || []).forEach(it=>{
+    const e = ENTRIES.find(x=>x.logId===it.idLog);
+    if (!e) return;
+    const f = { name: it.nama, size: it.ukuran || 0, type: it.mime || "", botFileId: it.fileId, botDari: true, upState: it.upState || "", upError: it.upError || "", upTries: it.upTries || 0 };
+    if (it.upState==="failed") out.failed.push({ e:e, f:f });
+    else out.pending.push({ e:e, f:f });
+  });
   return out;
 }
 /* Siapkan muatan unggah: foto >1,5 MB atau sisi terpanjang >2048 px diperkecil
@@ -3704,7 +3722,9 @@ async function uploadOneEviden(e, f, ctx){
           saveStore();
           meta = { nama: pay.nama, mime: pay.mime, ukuran: pay.blob.size };
         }
-        const up = await gasCall({ action:"catatEviden", idLog: e.logId, berkas:{ fileId:f.driveFileId, nama:meta.nama, mime:meta.mime, ukuran:meta.ukuran } }, 60000);
+        const catatPay = { action:"catatEviden", idLog: e.logId, berkas:{ fileId:f.driveFileId, nama:meta.nama, mime:meta.mime, ukuran:meta.ukuran } };
+        if (f.botFileId) catatPay.botFileId = f.botFileId; // eviden bot: pencatatan sekaligus menghapusnya dari daftar tunggu server
+        const up = await gasCall(catatPay, 60000);
         f.uploaded = true; f.upState = ""; f.upError = ""; f.driveFileId = up.fileId || f.driveFileId;
         if (meta.nama !== f.name){ f.name = meta.nama; f.size = meta.ukuran; f.type = meta.mime; }
         if (up.linkBukti){ e.driveUrl = up.linkBukti; e.link = true; }
@@ -3754,6 +3774,90 @@ async function runUploadPass(rep, interactive){
       if (await uploadOneEviden(e, f, ctx)) rep.uploaded++; else rep.upFailed++;
     }
   }
+  /* Eviden dari bot Telegram (daftar tunggu Worker) — sesudah eviden lokal,
+     supaya ID folder tiap entri sudah terbaca dari tarikan di atas. */
+  await runBotEvidenPass(rep, interactive);
+}
+/* ---------------- Eviden dari bot Telegram ----------------
+   Jalur bot -> Drive (Batch 3, 2026-11-30): berkas foto/dokumen/video yang
+   dikirim ke bot — sebelum catatan (staging), berbarengan (caption), atau
+   sampai 30 menit sesudah Simpan — ditahan Worker sebagai daftar tunggu
+   (KV evidenTunggu:LOG-* berisi file_id Telegram). Aplikasi mengambil
+   daftarnya, mengunduh isi berkas lewat Worker (yang mengunduh ulang dari
+   Telegram), lalu mengunggahnya ke folder Drive kegiatan lewat jalur
+   langsung yang sama dengan eviden lokal, dan mencatatnya lewat
+   catatEviden (botFileId membuat server menghapusnya dari daftar tunggu
+   dalam panggilan yang sama — tidak pernah terunggah dua kali).
+   BOT_EVIDEN hanya hidup di memori sesi ini; sumber kebenarannya KV di
+   Worker, dibaca ulang setiap putaran sinkron/unggah ulang. Gagalnya
+   terlihat seperti eviden lokal (chip merah, kotak kartu Koneksi). */
+let BOT_EVIDEN = [];
+async function uploadOneBotEviden(e, it, ctx){
+  ctx = ctx || {};
+  if (ctx.tokenErr){
+    it.upState = "failed"; it.upTries = (it.upTries||0)+1; it.upError = ctx.tokenErr.message;
+    return false;
+  }
+  let lastErr = null;
+  for (let attempt=1; attempt<=2; attempt++){
+    try{
+      const amb = await gasCall({ action:"ambilEvidenTunggu", idLog: it.idLog, fileId: it.fileId }, 120000);
+      const blob = b64ToBlob(amb.base64, amb.mime || it.mime);
+      const f = { name: amb.nama || it.nama, size: blob.size, type: amb.mime || it.mime || "application/octet-stream",
+        file: new File([blob], amb.nama || it.nama, { type: amb.mime || it.mime || "application/octet-stream" }),
+        botFileId: it.fileId };
+      const okUp = await uploadOneEviden(e, f, ctx);
+      if (!okUp) throw new Error(f.upError || "Unggah eviden bot gagal tanpa pesan");
+      it.upState = ""; it.upError = "";
+      return true;
+    }catch(err){
+      lastErr = err;
+      if (attempt<2) await new Promise(r=>setTimeout(r, 2000));
+    }
+  }
+  it.upState = "failed"; it.upTries = (it.upTries||0)+1;
+  it.upError = (lastErr && lastErr.message) || "Unggah eviden bot gagal tanpa pesan";
+  return false;
+}
+async function runBotEvidenPass(rep, interactive){
+  if (backendKind(gasUrlVal())!=="worker" || dataMode==="sample") return;
+  let daftar = [];
+  try{
+    const r = await gasCall({ action:"daftarEvidenTunggu" }, 60000);
+    daftar = Array.isArray(r.daftar) ? r.daftar : [];
+  }catch(err){
+    rep.upFailed++;
+    toast("Daftar eviden dari bot tidak bisa dibaca: " + ((err && err.message) || String(err)) + " — coba lagi saat sinkron berikutnya");
+    return;
+  }
+  BOT_EVIDEN = [];
+  daftar.forEach(d=>{
+    (d.berkas||[]).forEach(b=>{
+      BOT_EVIDEN.push({ idLog:d.idLog, fileId:b.fileId, nama:b.nama, mime:b.mime, ukuran:b.ukuran||0, upState:"", upError:"", upTries:0 });
+    });
+  });
+  if (!BOT_EVIDEN.length) return;
+  /* Entri yang hanya ada di server (dicatat dari bot, belum pernah
+     ditarik) — tarik dulu supaya ada entri lokal untuk menampung
+     evidennya; bila tetap tidak ada, berkasnya gagal dengan pesan jujur. */
+  if (BOT_EVIDEN.some(it=>!ENTRIES.find(x=>x.logId===it.idLog))){
+    try{ const pull0 = await gasCall({ action:"syncPull" }); if (Array.isArray(pull0.entri)) mergePulledEntries(pull0.entri); }
+    catch(_){ /* gagal tarik: berkas terkait akan gagal dengan pesan entri belum ada */ }
+  }
+  let ctx = null;
+  for (const it of BOT_EVIDEN.slice()){
+    const e = ENTRIES.find(x=>x.logId===it.idLog);
+    if (!e){
+      it.upState = "failed"; it.upTries = (it.upTries||0)+1;
+      it.upError = "Entrinya belum ada di aplikasi ini — jalankan “Sinkronkan sekarang” supaya entri LOG-nya tertarik, lalu unggah ulang.";
+      rep.upFailed++; continue;
+    }
+    if (!ctx) ctx = await uploadCtx(interactive);
+    if (await uploadOneBotEviden(e, it, ctx)){
+      rep.uploaded++;
+      BOT_EVIDEN = BOT_EVIDEN.filter(x=>x!==it); // berhasil: hilang dari daftar tunggu
+    } else rep.upFailed++;
+  }
 }
 /* Tombol “Coba unggah ulang”: hanya eviden yang tertunda — entri TIDAK
    dikirim ulang (tidak ada syncPush/syncPull), jadi aman ditekan berkali-kali. */
@@ -3790,6 +3894,9 @@ async function retryUploads(onlyEntryId){
         if (await uploadOneEviden(e, f, ctx)) rep.uploaded++; else rep.upFailed++;
       }
     }
+    /* Eviden dari bot Telegram (daftar tunggu Worker) ikut diunggah ulang
+       dari tombol ini — entri tidak dikirim ulang ke Sheets. */
+    await runBotEvidenPass(rep, true);
   }finally{
     gasUploadBusy = false;
     saveStore();

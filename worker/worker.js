@@ -108,7 +108,7 @@ const BULAN_ID_ = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
    abjad = urutan bulan. Folder lama bernama polos ("November") dipakai
    lagi (dan diganti namanya ke bentuk baru) bila sudah ada. */
 function namaBulan_(i) { return String(i + 1).padStart(2, '0') + ' - ' + BULAN_ID_[i]; }
-const TIPE_EVIDEN_BOLEH_ = ['image/', 'application/pdf',
+const TIPE_EVIDEN_BOLEH_ = ['image/', 'video/', 'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
@@ -1143,7 +1143,7 @@ async function unggahEviden_(env, idLog, berkas) {
    seperti unggahEviden_. Batas berkas per folder tidak bisa dihitung
    dari sisi SA (berkas pengguna tidak terlihat), jadi ditegakkan di
    sisi PWA. */
-async function catatEviden_(env, idLog, berkas) {
+async function catatEviden_(env, idLog, berkas, botFileId) {
   const t = await muatTabel_(env, SHEET_LOG_, HEADER_LOG_);
   const baris = cariBarisLog_(t.rows, idLog);
   if (!baris) throw new Error('Entri ' + idLog + ' tidak ditemukan.');
@@ -1167,6 +1167,9 @@ async function catatEviden_(env, idLog, berkas) {
     { range: `${SHEET_LOG_}!${kolomHuruf_(KOL_LOG_.Diperbarui)}${baris._baris}`,
       values: [[stempel_()]] },
   ]);
+  // Berkas dari bot: pencatatan yang berhasil sekaligus menghapusnya dari
+  // daftar tunggu — satu panggilan, supaya tidak pernah terunggah dua kali.
+  if (botFileId && env.PROGRESIO_KV) await hapusSatuEvidenTunggu_(env, idLog, botFileId);
   return { fileId, nama, ukuran, folderId, folderUrl, linkBukti: folderUrl };
 }
 /* Siapkan folder kegiatan agar bisa ditulis akun pengguna (untuk unggah
@@ -1616,6 +1619,7 @@ async function prosesJadiDraf_(env, payload) {
   }
   const drafId = await simpanDraf_(env, { dibuat: stempel_(), tanggal: tanggalKunci, items: drafList,
     mode: 'Kantor', akses: (drafList[0] && drafList[0].akses) || 'link',
+    eviden: (payload.evidenFile || []).map((f) => ({ fileId: f.fileId || '', nama: f.nama || '', mime: f.mime || '', ukuran: f.ukuran || 0 })).filter((f) => f.fileId),
     berkasMeta: berkasEviden_(payload.berkas).map((f) => ({ nama: f.nama || f.name || '',
       mime: f.mime || f.type || '', ukuran: f.ukuran || f.size || 0 })) });
   return { drafId, jumlahDraf: drafList.length, items: drafList,
@@ -1643,8 +1647,127 @@ async function konfirmasiDraf_(env, drafId, suntingan, itemsLangsung) {
       mode: draf.mode || it.mode || 'Kantor' }));
   }
   await flushLog_(env, ctx);
+  // Eviden bot (foto/dokumen/video) pindah ke entri pertama draf ini, dan
+  // buka sesi bukti 30 menit: berkas yang dikirim sesudah Simpan ikut
+  // menjadi bukti entri itu. PWA mengambilnya lewat daftarEvidenTunggu.
+  let sesiEviden = false;
+  if (tersimpan.length && env.PROGRESIO_KV) {
+    const idLogUtama = String((tersimpan[0] || {}).id || '');
+    if (idLogUtama && draf.chatId) {
+      if (Array.isArray(draf.eviden) && draf.eviden.length) {
+        await env.PROGRESIO_KV.put('evidenTunggu:' + idLogUtama, JSON.stringify(draf.eviden), { expirationTtl: 30 * 86400 });
+      }
+      await tulisSesiEviden_(env, draf.chatId, idLogUtama);
+      sesiEviden = true;
+    }
+  }
   await hapusDraf_(env, drafId);
-  return { tersimpan: tersimpan.length, entri: tersimpan };
+  return { tersimpan: tersimpan.length, entri: tersimpan, sesiEviden };
+}
+
+/* ---- Eviden bot: staging, sesi pasca-Simpan, daftar tunggu ke Drive ---- */
+/* Tiga pola berkas di bot (Batch 3, 2026-11-30):
+   (1) SEBELUM catatan — berkas ditahan di KV `staging:<chatId>` (maks 5,
+       TTL 6 jam); bot bertanya dicatat sebagai apa; saat catatan tiba,
+       berkas ikut ke draf itu.
+   (2) BERBARENGAN dengan catatan (caption) — berkas ikut draf baru.
+   (3) SESUDAH Simpan — sesi 30 menit (`sesiEviden:<chatId>` -> idLog);
+       berkas langsung masuk `evidenTunggu:<idLog>` (TTL 30 hari).
+   PWA mengambil daftar tunggu lewat daftarEvidenTunggu_, mengunduh isi
+   lewat ambilEvidenTunggu_, mengunggah ke Drive atas nama pengguna, lalu
+   catatEviden (dengan botFileId) menghapusnya dari daftar tunggu. */
+const TTL_STAGING_DETIK = 6 * 3600;
+const TTL_SESI_EVIDEN_DETIK = 30 * 60;
+const TTL_EVIDEN_TUNGGU_DETIK = 30 * 86400;
+const MAKS_STAGING = 5;
+async function bacaStaging_(env, chatId) {
+  if (!env.PROGRESIO_KV) return [];
+  try { return JSON.parse(await env.PROGRESIO_KV.get('staging:' + chatId) || '[]') || []; }
+  catch (e) { return []; }
+}
+async function tulisStaging_(env, chatId, daftar) {
+  if (!env.PROGRESIO_KV) return;
+  await env.PROGRESIO_KV.put('staging:' + chatId, JSON.stringify(daftar || []), { expirationTtl: TTL_STAGING_DETIK });
+}
+async function hapusStaging_(env, chatId) {
+  if (env.PROGRESIO_KV) await env.PROGRESIO_KV.delete('staging:' + chatId);
+}
+async function bacaSesiEviden_(env, chatId) {
+  if (!env.PROGRESIO_KV) return null;
+  try { return JSON.parse(await env.PROGRESIO_KV.get('sesiEviden:' + chatId) || 'null'); }
+  catch (e) { return null; }
+}
+async function tulisSesiEviden_(env, chatId, idLog) {
+  if (!env.PROGRESIO_KV || !chatId || !idLog) return;
+  await env.PROGRESIO_KV.put('sesiEviden:' + chatId, JSON.stringify({ idLog, sampai: Date.now() + TTL_SESI_EVIDEN_DETIK * 1000 }), { expirationTtl: TTL_SESI_EVIDEN_DETIK });
+}
+async function hapusSesiEviden_(env, chatId) {
+  if (env.PROGRESIO_KV) await env.PROGRESIO_KV.delete('sesiEviden:' + chatId);
+}
+async function tambahEvidenTunggu_(env, idLog, satu) {
+  if (!env.PROGRESIO_KV || !idLog || !satu || !satu.fileId) return;
+  const kunci = 'evidenTunggu:' + idLog;
+  let daftar = [];
+  try { daftar = JSON.parse(await env.PROGRESIO_KV.get(kunci) || '[]') || []; } catch (e) { daftar = []; }
+  if (!daftar.some((f) => String(f.fileId || '') === String(satu.fileId))) daftar.push(satu);
+  await env.PROGRESIO_KV.put(kunci, JSON.stringify(daftar), { expirationTtl: TTL_EVIDEN_TUNGGU_DETIK });
+}
+async function hapusSatuEvidenTunggu_(env, idLog, fileId) {
+  if (!env.PROGRESIO_KV || !idLog || !fileId) return;
+  const kunci = 'evidenTunggu:' + idLog;
+  let daftar = [];
+  try { daftar = JSON.parse(await env.PROGRESIO_KV.get(kunci) || '[]') || []; } catch (e) { daftar = []; }
+  const sisa = daftar.filter((f) => String(f.fileId || '') !== String(fileId));
+  if (!sisa.length) await env.PROGRESIO_KV.delete(kunci);
+  else if (sisa.length !== daftar.length) await env.PROGRESIO_KV.put(kunci, JSON.stringify(sisa), { expirationTtl: TTL_EVIDEN_TUNGGU_DETIK });
+}
+async function daftarEvidenTunggu_(env) {
+  const kv = env.PROGRESIO_KV;
+  if (!kv) return [];
+  const out = [];
+  let cursor;
+  for (let putaran = 0; putaran < 5; putaran++) {
+    const daftar = await kv.list({ prefix: 'evidenTunggu:LOG-', cursor });
+    for (const k of (daftar.keys || [])) {
+      const idLog = String(k.name || '').replace('evidenTunggu:', '');
+      let berkas = [];
+      try { berkas = JSON.parse(await kv.get(k.name) || '[]') || []; } catch (e) { berkas = []; }
+      if (idLog && berkas.length) out.push({ idLog, berkas });
+    }
+    if (daftar.list_complete) break;
+    cursor = daftar.cursor;
+    if (!cursor) break;
+  }
+  return out;
+}
+async function ambilEvidenTunggu_(env, idLog, fileId) {
+  const kv = env.PROGRESIO_KV;
+  if (!kv) throw new Error('KV belum dipasang di Worker.');
+  let daftar = [];
+  try { daftar = JSON.parse(await kv.get('evidenTunggu:' + idLog) || '[]') || []; } catch (e) { daftar = []; }
+  const cocok = daftar.find((f) => String(f.fileId || '') === String(fileId));
+  if (!cocok) throw new Error('Berkas eviden itu tidak lagi menunggu (mungkin sudah terunggah atau kedaluwarsa).');
+  const dl = await telegramUnduhBerkas_(env, fileId);
+  if (!dl || !dl.bytes || !dl.bytes.length) throw new Error('Berkas tidak bisa diunduh lagi dari Telegram — kirim ulang berkasnya ke bot.');
+  if (dl.ukuran > MAKS_UKURAN_BERKAS) throw new Error('Berkas melebihi 10 MB — ditolak.');
+  let s = '';
+  const bin = dl.bytes;
+  for (let i = 0; i < bin.length; i++) s += String.fromCharCode(bin[i]);
+  return { base64: btoa(s), nama: cocok.nama || 'eviden-telegram', mime: cocok.mime || 'application/octet-stream', ukuran: dl.ukuran || cocok.ukuran || 0 };
+}
+/* Nama/mime lampiran Telegram: foto tidak punya file_name/mime_type (selalu
+   JPEG), video tidak punya file_name — jadi ditebak dari jenis pesannya. */
+function namaLampiran_(msg, lampiran) {
+  if (lampiran.file_name) return lampiran.file_name;
+  if (msg.video && lampiran === msg.video) return 'video-telegram.mp4';
+  if (msg.photo && msg.photo.length && lampiran === msg.photo[msg.photo.length - 1]) return 'foto-telegram.jpg';
+  return 'lampiran-telegram';
+}
+function mimeLampiran_(msg, lampiran) {
+  if (lampiran.mime_type) return lampiran.mime_type;
+  if (msg.photo && msg.photo.length && lampiran === msg.photo[msg.photo.length - 1]) return 'image/jpeg';
+  if (msg.video && lampiran === msg.video) return 'video/mp4';
+  return 'application/octet-stream';
 }
 
 /* ==================== WEBHOOK TELEGRAM (BATCH 3, LENGKAP) ================== */
@@ -1663,7 +1786,7 @@ const TEKS_BANTUAN_TELEGRAM =
   'Cara pakai:\n' +
   '• Kirim teks catatan kerja (mis. "Melayani 5 permohonan surat 08.00–12.00")\n' +
   '• Kirim voice note — bot mentranskrip lalu memetakan ke RHK\n' +
-  '• Kirim foto/dokumen sebagai bukti — jadi lampiran draf\n' +
+  '• Kirim foto/dokumen/video sebagai bukti — bisa sebelum catatan (bot menahannya lalu bertanya dicatat sebagai apa), berbarengan dengan catatan, atau sampai 30 menit sesudah Simpan\n' +
   '• Bot membalas kartu draf: ketuk ✅ Simpan bila jam sudah lengkap, atau ❌ Batal.\n' +
   '  Jam belum lengkap? Balas kartu itu dengan jamnya, mis. 08.00-10.00.\n' +
   '  RHK salah? Ketuk 🎯 Ganti RHK. Mode/akses eviden bisa diubah lewat tombol di kartu.\n' +
@@ -1671,6 +1794,7 @@ const TEKS_BANTUAN_TELEGRAM =
   'Perintah:\n' +
   '/start — pesan ini\n' +
   '/status — RHK aktif & entri hari ini\n' +
+  '/selesai — tutup sesi kirim bukti setelah Simpan\n' +
   '/bantuan — pesan ini\n\n' +
   'Kanal utama tetap aplikasi Progresio (PWA). Draf berlaku 6 jam — bila habis masanya tanpa disimpan, bot mengirim pemberitahuan.';
 /* Tanggal WIB (UTC+7) dari sebuah Date — server berjalan di UTC. */
@@ -1932,6 +2056,7 @@ function teksTersimpan_(hasil) {
   baris.push(adaLink
     ? '📎 Bukti dukung: ' + (hasil.entri || []).map((e) => e.linkBukti).filter(Boolean)[0]
     : '📎 Belum ada eviden — lampirkan dari aplikasi Progresio.');
+  if (hasil.sesiEviden) baris.push('📎 Bukti tambahan? Kirim foto/dokumen/video ke bot dalam 30 menit — berkas akan diunggah ke Drive saat aplikasi dibuka. /selesai untuk menutup sesi.');
   const akses = ((hasil.entri || [])[0] || {}).akses;
   baris.push(akses === 'privat' ? '🔒 Akses: privat' : '🔗 Akses: siapa saja dengan link (hanya-lihat)');
   return baris.join('\n');
@@ -1946,6 +2071,61 @@ function parseJamBalasan_(teks) {
   const selesai = normalJam_(m[4] + ':' + m[5]);
   if (!mulai || !selesai) return null;
   return { idx: m[1] ? Number(m[1]) - 1 : null, mulai, selesai };
+}
+/* Berkas TANPA catatan (tanpa teks/caption/voice note): tiga pola.
+   (a) Draf aktif -> ikut draf itu (kartu di-render ulang).
+   (b) Sesi bukti pasca-Simpan -> ikut entri yang baru disimpan.
+   (c) Tidak ada keduanya -> ditahan (staging), bot bertanya dicatat
+   sebagai apa. Hanya metadata yang disimpan (file_id Telegram) — isi
+   berkas diunduh ulang saat dibutuhkan, jadi tidak ada unduhan sia-sia. */
+async function tanganiBerkasTanpaCatatan_(env, chatId, msg, lampiran) {
+  const kv = env.PROGRESIO_KV;
+  const nama = namaLampiran_(msg, lampiran);
+  const mime = mimeLampiran_(msg, lampiran);
+  const ukuran = Number(lampiran.file_size || 0);
+  if (ukuran > MAKS_UKURAN_BERKAS) {
+    await telegramKirim_(env, chatId, 'Berkas "' + nama + '" melebihi 10 MB — tidak bisa dijadikan eviden. Kirim berkas yang lebih kecil.');
+    return { telegram: 'diabaikan', alasan: 'berkas melebihi 10 MB' };
+  }
+  const satu = { fileId: lampiran.file_id, nama, mime, ukuran };
+  if (!kv) {
+    await telegramKirim_(env, chatId, 'Berkas diterima, tapi penyimpanan draf (KV) belum dipasang di Worker — kirim catatan kinerjanya lewat teks, atau lampirkan berkas dari aplikasi Progresio.');
+    return { telegram: 'diabaikan', alasan: 'KV belum dipasang' };
+  }
+  // (a) Draf aktif: berkas ikut menjadi bukti draf itu.
+  const idAktif = await kv.get('aktif:' + chatId);
+  if (idAktif) {
+    const dAktif = await ambilDraf_(env, idAktif);
+    if (dAktif) {
+      dAktif.eviden = dAktif.eviden || [];
+      if (!dAktif.eviden.some((f) => String(f.fileId || '') === String(satu.fileId))) dAktif.eviden.push(satu);
+      dAktif.berkasMeta = dAktif.berkasMeta || [];
+      if (!dAktif.berkasMeta.some((f) => (f.nama || '') === satu.nama)) dAktif.berkasMeta.push({ nama: satu.nama, mime: satu.mime, ukuran: satu.ukuran });
+      dAktif.id = idAktif;
+      await tulisDraf_(env, idAktif, dAktif);
+      await ubahKartu_(env, dAktif);
+      await telegramKirim_(env, chatId, '📎 Berkas "' + nama + '" ditambahkan ke draf ' + idAktif + ' — ikut menjadi bukti bila draf disimpan.');
+      return { telegram: 'berkas-ke-draf', drafId: idAktif };
+    }
+  }
+  // (b) Sesi bukti pasca-Simpan: berkas ikut entri yang baru disimpan.
+  const sesi = await bacaSesiEviden_(env, chatId);
+  if (sesi && sesi.idLog) {
+    await tambahEvidenTunggu_(env, sesi.idLog, satu);
+    await telegramKirim_(env, chatId, '📎 Berkas "' + nama + '" diterima sebagai bukti tambahan untuk ' + sesi.idLog + '. Berkas akan diunggah ke folder Drive kegiatan saat aplikasi Progresio dibuka. Kirim berkas lain bila masih ada, atau /selesai bila sudah cukup.');
+    return { telegram: 'berkas-ke-entri', idLog: sesi.idLog };
+  }
+  // (c) Tidak ada draf/sesi: tahan berkas, tanya dicatat sebagai apa.
+  const staging = await bacaStaging_(env, chatId);
+  if (staging.length >= MAKS_STAGING) {
+    await telegramKirim_(env, chatId, 'Sudah ada ' + MAKS_STAGING + ' berkas yang ditahan — kirim dulu catatan kinerjanya supaya berkas-berkas itu ikut tercatat, baru kirim berkas berikutnya.');
+    return { telegram: 'diabaikan', alasan: 'staging penuh' };
+  }
+  staging.push(satu);
+  await tulisStaging_(env, chatId, staging);
+  const daftarNama = staging.map((f) => '• ' + f.nama).join('\n');
+  await telegramKirim_(env, chatId, '📎 Berkas diterima dan saya tahan dulu:\n' + daftarNama + '\n\nMau dicatat sebagai bukti untuk kegiatan apa? Kirim catatan kinerjanya — misalnya "Melayani 5 permohonan surat 08.00–12.00" — dan berkas ini akan ikut menjadi bukti kegiatan itu.');
+  return { telegram: 'berkas-staging', jumlah: staging.length };
 }
 async function tanganiUpdateTelegram_(env, update, secretHeader) {
   const secret = String(env.TELEGRAM_WEBHOOK_SECRET || '');
@@ -1972,6 +2152,16 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
   if (perintah === '/status') {
     return await statusTelegram_(env, chatId);
   }
+  if (perintah === '/selesai') {
+    const sesi = await bacaSesiEviden_(env, chatId);
+    if (sesi && sesi.idLog) {
+      await hapusSesiEviden_(env, chatId);
+      await telegramKirim_(env, chatId, 'Sesi kirim bukti untuk ' + sesi.idLog + ' ditutup. Berkas yang sudah diterima tetap akan diunggah ke folder Drive kegiatan saat aplikasi Progresio dibuka.');
+      return { telegram: 'sesi-eviden-ditutup', idLog: sesi.idLog };
+    }
+    await telegramKirim_(env, chatId, 'Tidak ada sesi kirim bukti yang sedang berjalan. Sesi itu terbuka 30 menit setelah sebuah draf disimpan.');
+    return { telegram: 'diabaikan', alasan: 'tidak ada sesi bukti' };
+  }
   const cocokBatal = teks.match(/^BATAL\s+(\S+)$/i);
   if (cocokBatal) {
     const drafB = await ambilDraf_(env, cocokBatal[1]);
@@ -1984,15 +2174,30 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
     await telegramKirim_(env, chatId, 'Perintah tidak dikenal. Kirim /bantuan untuk daftar perintah.');
     return { telegram: 'diabaikan', alasan: 'perintah tidak dikenal' };
   }
+  /* --- Pola berkas: sebelum / berbarengan / sesudah catatan ---
+     Berkas TANPA teks dan TANPA voice note bukan catatan baru — ia masuk
+     salah satu dari tiga pola: (a) ada draf aktif -> ikut draf itu;
+     (b) ada sesi bukti pasca-Simpan -> ikut entri yang baru disimpan;
+     (c) tidak ada keduanya -> ditahan (staging), bot bertanya dicatat
+     sebagai apa. Berkas BERBARENGAN dengan teks/caption atau voice note
+     diproses seperti biasa di bawah (caption = catatan). */
+  const lampiranAwal = msg.document || msg.video || (msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1] : null);
+  const adaSuaraAwal = !!(msg.voice || msg.audio);
+  if (lampiranAwal && lampiranAwal.file_id && !teks && !adaSuaraAwal) {
+    return await tanganiBerkasTanpaCatatan_(env, chatId, msg, lampiranAwal);
+  }
   const berkas = [];
+  const evidenFile = []; // foto/dokumen/video yang menunggu diunggah ke Drive lewat PWA
   let adaSuara = false;
   try {
-    const lampiran = msg.document || (msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1] : null);
+    const lampiran = msg.document || msg.video || (msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1] : null);
     if (lampiran && lampiran.file_id) {
       const b = await unduhKeBerkas_(env, lampiran.file_id,
-        lampiran.file_name || 'lampiran-telegram',
-        lampiran.mime_type || 'application/octet-stream');
-      if (b) berkas.push(b);
+        namaLampiran_(msg, lampiran), mimeLampiran_(msg, lampiran));
+      if (b) {
+        berkas.push(b);
+        evidenFile.push({ fileId: lampiran.file_id, nama: namaLampiran_(msg, lampiran), mime: mimeLampiran_(msg, lampiran), ukuran: lampiran.file_size || 0 });
+      }
     }
     const suara = msg.voice || msg.audio || null;
     if (suara && suara.file_id) {
@@ -2035,12 +2240,25 @@ async function tanganiUpdateTelegram_(env, update, secretHeader) {
       }
     }
   }
+  // Berkas yang ditahan (staging) ikut ke draf baru ini: foto diunduh lagi
+  // sebagai petunjuk AI, semua berkas masuk daftar eviden yang menunggu.
+  if (env.PROGRESIO_KV) {
+    const staging = await bacaStaging_(env, chatId);
+    if (staging.length) {
+      for (const s of staging) {
+        const b = await unduhKeBerkas_(env, s.fileId, s.nama, s.mime);
+        if (b) berkas.push(b);
+        evidenFile.push({ fileId: s.fileId, nama: s.nama, mime: s.mime, ukuran: s.ukuran });
+      }
+      await hapusStaging_(env, chatId);
+    }
+  }
   // "⏳ Memproses…" dulu, lalu kartu draf menggantikannya.
   const ackId = await telegramKirim_(env, chatId, '⏳ Memproses…');
   let hasilDraf = null, galatDraf = null;
   try {
     hasilDraf = await prosesJadiDraf_(env, { teks, tanggal: tanggalWib_(new Date()),
-      sumber: adaSuara ? 'Telegram suara' : 'Telegram', berkas });
+      sumber: adaSuara ? 'Telegram suara' : 'Telegram', berkas, evidenFile });
   } catch (e) { galatDraf = e; }
   if (ackId) await telegramHapusPesan_(env, chatId, ackId);
   if (galatDraf) {
@@ -2467,8 +2685,15 @@ async function jalankanAction_(env, action, body) {
       return up;
     }
     case 'catatEviden': {
-      const ct = await catatEviden_(env, String(body.idLog || body.id || ''), body.berkas || body);
+      const ct = await catatEviden_(env, String(body.idLog || body.id || ''), body.berkas || body, String(body.botFileId || ''));
       return ct;
+    }
+    case 'daftarEvidenTunggu': {
+      return { daftar: await daftarEvidenTunggu_(env) };
+    }
+    case 'ambilEvidenTunggu': {
+      const amb = await ambilEvidenTunggu_(env, String(body.idLog || body.id || ''), String(body.fileId || ''));
+      return amb;
     }
     case 'siapkanFolder': {
       const sf = await siapkanFolder_(env, String(body.idLog || body.id || ''));
