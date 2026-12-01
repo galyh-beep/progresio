@@ -990,6 +990,18 @@ let PROFILE = { nama:"Ardian", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:""
    sudah diisi pengguna tidak pernah ditimpa. Label NIP tampil di laporan di
    depan nomor NIP; Unit organisasi menjadi nama universitas di kop laporan. */
 const PROFIL_BAWAAN = { labelNip:"NIPPPK", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi" };
+/* Gabung profil dari server (2026-12-01): nilai kosong dari server tidak
+   boleh menimpa profil lokal yang sudah terisi — pasangan dari gabung
+   profil di Worker/GAS. Tanpa ini, server yang sempat terhapus profilnya
+   akan menyebarkan kekosongan itu ke HP pada sinkron berikutnya. */
+function gabungProfilLokal(server){
+  const gabung = Object.assign({}, PROFILE);
+  if (server && typeof server === "object") Object.keys(server).forEach(k=>{
+    const v = server[k];
+    if (typeof v === "string" ? v.trim() !== "" : v != null) gabung[k] = v;
+  });
+  return gabung;
+}
 function lengkapiProfil(p){
   if (p.labelNip == null) p.labelNip = PROFIL_BAWAAN.labelNip;
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
@@ -4575,7 +4587,7 @@ async function syncNow(opts){
       if (hsl.status==="tersimpan"){ e.synced = true; rep.pushed++; } else rep.failed++;
     });
     const pull = await gasCall({ action:"syncPull" });
-    if (pull.profil && Object.keys(pull.profil).length) PROFILE = lengkapiProfil(Object.assign({}, PROFILE, pull.profil));
+    if (pull.profil && Object.keys(pull.profil).length) PROFILE = lengkapiProfil(gabungProfilLokal(pull.profil));
     if (Array.isArray(pull.rhks) && pull.rhks.length){
       pull.rhks.forEach(sr=>{
         const mapped = { id:sr.id, name:sr.name||"", aksi:sr.aksi||[], kw:sr.kw||[], satuan:sr.satuan||"", aturan:sr.aturan||"", durasiStd:sr.durasiStd||0, akses:sr.akses||"link", targetKuantitas:(sr.targetKuantitas!=null ? sr.targetKuantitas : null), targetWaktu:sr.targetWaktu||"" };

@@ -852,13 +852,33 @@ async function bacaProfil_(env) {
   const t = await muatTabel_(env, SHEET_PROFIL_, HEADER_PROFIL_);
   return bacaProfilDari_(t.rows);
 }
+/* Gabung profil (2026-12-01): nilai kosong dari perangkat baru TIDAK boleh
+   menimpa profil yang sudah tersimpan di server. Perangkat baru yang
+   profilnya masih kosong mendorong "" untuk semua isian — tanpa gabung ini,
+   sinkron pertama dari perangkat baru MENGHAPUS profil di server, lalu
+   tarikan berikutnya menyebarkan profil kosong itu ke semua perangkat
+   (kejadian 2026-12-01: profil HP terhapus jadi bawaan contoh setelah
+   sinkron dari komputer kantor yang baru pertama kali dibuka). */
+function gabungProfil_(lama, baru) {
+  lama = lama || {}; baru = baru || {};
+  const ambil = (k, maks) => {
+    const v = bersihTeks_(baru[k], maks);
+    if (v !== '') return v;
+    return bersihTeks_(lama[k], maks);
+  };
+  return {
+    nama: ambil('nama', 100), nip: ambil('nip', 30), pangkat: ambil('pangkat', 60),
+    jabatan: ambil('jabatan', 120), unit: ambil('unit', 120), atasan: ambil('atasan', 100),
+    nipAtasan: ambil('nipAtasan', 30), jabatanAtasan: ambil('jabatanAtasan', 120),
+    email: ambil('email', 120), zonaWaktu: ambil('zonaWaktu', 40) || ZONA_WAKTU,
+    labelNip: ambil('labelNip', 10), unitOrganisasi: ambil('unitOrganisasi', 120),
+  };
+}
 async function tulisProfil_(env, p) {
-  p = p || {};
-  const nilai = [bersihTeks_(p.nama, 100), bersihTeks_(p.nip, 30), bersihTeks_(p.pangkat, 60),
-    bersihTeks_(p.jabatan, 120), bersihTeks_(p.unit, 120), bersihTeks_(p.atasan, 100),
-    bersihTeks_(p.nipAtasan, 30), bersihTeks_(p.jabatanAtasan, 120),
-    bersihTeks_(p.email, 120), bersihTeks_(p.zonaWaktu, 40) || ZONA_WAKTU, stempel_(),
-    bersihTeks_(p.labelNip, 10), bersihTeks_(p.unitOrganisasi, 120)];
+  const g = gabungProfil_(await bacaProfil_(env), p || {});
+  const nilai = [g.nama, g.nip, g.pangkat, g.jabatan, g.unit, g.atasan,
+    g.nipAtasan, g.jabatanAtasan, g.email, g.zonaWaktu, stempel_(),
+    g.labelNip, g.unitOrganisasi];
   const t = await muatTabel_(env, SHEET_PROFIL_, HEADER_PROFIL_);
   if (JSON.stringify(t.header) !== JSON.stringify(HEADER_PROFIL_)) {
     await sheetsValuesUpdate_(env, `${SHEET_PROFIL_}!A1:${kolomHuruf_(HEADER_PROFIL_.length)}1`, [HEADER_PROFIL_]);
