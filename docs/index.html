@@ -4244,6 +4244,28 @@ async function buatLaporan(kind, bulanKey, tgl){
   return false;
 }
 let lapBulanSel = "";
+/* Status logo di kartu Laporan: pratinjau kecil + tombol Hapus, hanya bila
+   SETTINGS.logoInstansi terisi. Diperbarui di tempat (tanpa membangun ulang
+   kartu) supaya ketukan tombol lain tidak terganggu. */
+function tampilStatusLogo(){
+  const li = $("#lapLogo"); if (!li) return;
+  const wadah = li.parentElement; if (!wadah) return;
+  let st = $("#lapLogoStatus");
+  const url = (SETTINGS.logoInstansi||"").trim();
+  if (!url){ if (st) st.remove(); return; }
+  if (!st){
+    st = document.createElement("div");
+    st.id = "lapLogoStatus";
+    st.style.cssText = "display:flex;gap:10px;align-items:center;margin-top:8px";
+    st.innerHTML = '<img id="lapLogoPratinjau" alt="Pratinjau logo" style="width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none"/><span class="small grow">Logo terpasang — klik Hapus bila ingin mengganti atau mengosongkannya.</span><button class="btn plain" id="lapLogoHapus" style="min-height:40px;flex:none">Hapus logo</button>';
+    wadah.appendChild(st);
+    st.querySelector("#lapLogoPratinjau").addEventListener("error", e=>{ e.target.style.display="none"; });
+    st.querySelector("#lapLogoHapus").addEventListener("click", ()=>{ SETTINGS.logoInstansi=""; saveStore(); li.value=""; tampilStatusLogo(); toast("Logo dihapus - laporan berikutnya dibuat tanpa logo"); });
+  }
+  const img = st.querySelector("#lapLogoPratinjau");
+  img.style.display = "";
+  img.src = normalisasiUrlLogo(url).url;
+}
 function renderLaporanCard(){
   const z = $("#laporanCard"); if(!z) return;
   const bulanSet = [...new Set(ENTRIES.map(e=>e.date.slice(0,7)))].sort().reverse();
@@ -4254,7 +4276,7 @@ function renderLaporanCard(){
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
-    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa.</p></div>'
+    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa. Hanya tautannya yang disimpan di perangkat ini (bukan berkasnya).</p></div>'
     + '<p class="small" style="color:var(--amber);margin:10px 0 0">Lengkapi dulu entri bulan ini yang terlewat lewat tab Belum dicatat dan Riwayat - setelah laporan dibuat, revisi berarti membuat ulang laporannya.</p>'
     + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button>'
     + (sheetBisa
@@ -4265,6 +4287,9 @@ function renderLaporanCard(){
     + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+(rr.sheetUrl? ' · <a href="'+esc(rr.sheetUrl)+'" target="_blank" rel="noopener">Buka Sheet</a>':"")+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
   $("#lapBulan").addEventListener("change", ()=>{ lapBulanSel=$("#lapBulan").value; });
   $("#lapPdfBtn").addEventListener("click", ()=>buatLaporan("pdf", $("#lapBulan").value, $("#lapTgl").value));
+  const li = $("#lapLogo");
+  if (li) li.addEventListener("change", ()=>{ SETTINGS.logoInstansi = li.value.trim(); saveStore(); tampilStatusLogo(); });
+  tampilStatusLogo();
   const sb = $("#lapSheetBtn");
   if (sb && sheetBisa) sb.addEventListener("click", ()=>buatLaporan("sheet", $("#lapBulan").value, $("#lapTgl").value));
   $$("#laporanCard [data-lapulang]").forEach(b=>b.addEventListener("click", ()=>{ const rr=riw[Number(b.dataset.lapulang)]; if(rr) buatLaporan("pdf", rr.bulan, rr.tgl); }));
