@@ -4029,18 +4029,22 @@ function laporanSheetData(d){
   const nama = PROFILE.nama||"-";
   const nipS = nipSpasi(PROFILE.nip);
   const kotaTgl = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
-  /* Sampul: judul 3 baris + blok identitas + nama universitas (tanpa logo). */
+  /* Sampul: mengikuti tata letak sheet Ardian (tanpa logo) — judul baris
+     2-4, identitas baris 36-40 (label kolom B, ":" kolom E, nilai kolom F),
+     nama universitas baris 50-51; baris-baris di antaranya memang kosong. */
+  const kosong = n => Array.from({length:n}, ()=>[]);
   const sampulRows = [
+    [],
     ["LAPORAN CAPAIAN KINERJA HARIAN"],
     ["APARATUR SIPIL NEGARA"],
     ["BULAN "+BULAN[d.m].toUpperCase()+" "+d.y],
-    [],
-    ["NAMA", nama],
-    [(PROFILE.labelNip||"NIPPPK").toUpperCase(), nipS],
-    ["JABATAN", PROFILE.jabatan||"-"],
-    ["UNIT KERJA", PROFILE.unit||"-"],
-    ["UNIT ORGANISASI", PROFILE.unitOrganisasi||"-"],
-    [],
+    ...kosong(31),
+    ["", "NAMA", "", "", ":", nama],
+    ["", (PROFILE.labelNip||"NIPPPK").toUpperCase(), "", "", ":", nipS],
+    ["", "JABATAN", "", "", ":", PROFILE.jabatan||"-"],
+    ["", "UNIT KERJA", "", "", ":", PROFILE.unit||"-"],
+    ["", "UNIT ORGANISASI", "", "", ":", PROFILE.unitOrganisasi||"-"],
+    ...kosong(9),
     ["UNIVERSITAS ISLAM NEGERI"],
     ["SULTHAN THAHA SAIFUDDIN JAMBI"],
   ];
@@ -4131,7 +4135,7 @@ function laporanSheetData(d){
   lampTambah(["Proyeksi memakai rata-rata capaian per bulan pencatatan dikali 12. Ini perkiraan, bukan jaminan."]);
   return { title: "Laporan Kinerja "+BULAN[d.m]+" "+d.y+" - "+nama,
     tabs: [
-      { name:"Sampul", rows:sampulRows, widths:[200,420], headerRows:[], boldRows:[0,1,2,10,11] },
+      { name:"Sampul", rows:sampulRows, widths:[150,170,30,30,20,420], headerRows:[], boldRows:[1,2,3,49,50] },
       { name:"LKH/LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
       { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10], boldRows:[] },
       { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader, boldRows:[] },
