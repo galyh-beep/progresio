@@ -1194,7 +1194,7 @@ function armConfirm(btn, fn){
 function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
-  PROFILE = { nama:"Ardian", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
+  PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
   SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
@@ -4065,9 +4065,15 @@ function profilMasihBawaan(){
 }
 function profilToGas(){
   if (profilMasihBawaan()) return null; // belum pernah diisi pengguna — jangan dorong
-  return { nama:PROFILE.nama||"", nip:PROFILE.nip||"", labelNip:(PROFILE.labelNip==null?PROFIL_BAWAAN.labelNip:PROFILE.labelNip), pangkat:PROFILE.pangkat||"", jabatan:PROFILE.jabatan||"",
+  const p = { nama:PROFILE.nama||"", nip:PROFILE.nip||"", labelNip:(PROFILE.labelNip==null?PROFIL_BAWAAN.labelNip:PROFILE.labelNip), pangkat:PROFILE.pangkat||"", jabatan:PROFILE.jabatan||"",
     unit:PROFILE.unit||"", unitOrganisasi:(PROFILE.unitOrganisasi==null?PROFIL_BAWAAN.unitOrganisasi:PROFILE.unitOrganisasi), atasan:PROFILE.atasan||"", nipAtasan:PROFILE.nipAtasan||"",
     jabatanAtasan:PROFILE.jabatanAtasan||"", email:PROFILE.email||"", zonaWaktu:PROFILE.zonaWaktu||"Asia/Jakarta" };
+  /* Nama persis "Ardian" adalah nama bawaan dari literal contoh — bukan
+     nama lengkap. Jangan pernah mendorongnya: perangkat yang profilnya
+     tercampur (nama "Ardian" + isian lain sudah benar dari tarikan server)
+     akan terus menimpa nama lengkap di server di tiap sinkron. */
+  if (p.nama === "Ardian") p.nama = "";
+  return p;
 }
 function rhkToGas(r){
   return { id:r.id, name:r.name, aksi:r.aksi||[], kw:r.kw||[], satuan:r.satuan||"", aturan:r.aturan||"",

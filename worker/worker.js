@@ -866,13 +866,19 @@ function gabungProfil_(lama, baru) {
     if (v !== '') return v;
     return bersihTeks_(lama[k], maks);
   };
-  return {
+  const hasil = {
     nama: ambil('nama', 100), nip: ambil('nip', 30), pangkat: ambil('pangkat', 60),
     jabatan: ambil('jabatan', 120), unit: ambil('unit', 120), atasan: ambil('atasan', 100),
     nipAtasan: ambil('nipAtasan', 30), jabatanAtasan: ambil('jabatanAtasan', 120),
     email: ambil('email', 120), zonaWaktu: ambil('zonaWaktu', 40) || ZONA_WAKTU,
     labelNip: ambil('labelNip', 10), unitOrganisasi: ambil('unitOrganisasi', 120),
   };
+  /* Nama persis "Ardian" adalah nama bawaan contoh — jangan biarkan ia
+     menimpa nama lengkap yang sudah tersimpan (perangkat dengan aplikasi
+     lama atau profil tercampur terus mendorongnya di tiap sinkron). */
+  const namaLama = bersihTeks_(lama.nama, 100);
+  if (hasil.nama === 'Ardian' && namaLama !== '' && namaLama !== 'Ardian') hasil.nama = namaLama;
+  return hasil;
 }
 async function tulisProfil_(env, p) {
   const g = gabungProfil_(await bacaProfil_(env), p || {});
