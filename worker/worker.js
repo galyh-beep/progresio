@@ -87,7 +87,8 @@ const HEADER_PROFIL_ = ['Nama', 'NIP', 'Pangkat_Golongan', 'Jabatan',
   'Zona_Waktu', 'Diperbarui', 'Label_NIP', 'Unit_Organisasi', 'Nama_Sapaan'];
 const HEADER_RHK_ = ['ID_RHK', 'Nama_RHK', 'Rencana_Aksi', 'Kata_Kunci',
   'Target_Kuantitas', 'Target_Waktu', 'Satuan', 'Aturan_Hitung',
-  'Durasi_Standar_Menit', 'Akses_Eviden', 'Aktif', 'Diperbarui'];
+  'Durasi_Standar_Menit', 'Akses_Eviden', 'Aktif', 'Diperbarui',
+  'Kategori_Laporan', 'Output'];
 /* Log_Kerja: kolom C–I adalah 7 kolom e-Kinerja PERSIS berurutan —
    Rencana Aksi | Tanggal | Jam Mulai | Jam Selesai | Uraian Pekerjaan |
    Realisasi | Link Bukti Dukung — siap salin ke e-Kinerja.
@@ -515,6 +516,23 @@ async function sheetsStrukturBatch_(env, requests) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests }) });
 }
+/* Varian yang sama untuk spreadsheet lain (bukan database utama) — dipakai
+   laporan Sheet yang dibuat baru per bulan. */
+async function sheetsGetId_(env, spreadsheetId) {
+  return gapiJson_(env, `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets(properties(title,sheetId))`);
+}
+async function sheetsValuesBatchUpdateId_(env, spreadsheetId, data) {
+  const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`;
+  return gapiJson_(env, url, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }) });
+}
+async function sheetsStrukturBatchId_(env, spreadsheetId, requests) {
+  const url = `${SHEETS_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`;
+  return gapiJson_(env, url, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests }) });
+}
 /* Baca satu sheet penuh menjadi objek {header, rows, lastRow}.
    rows[i]._baris = nomor baris spreadsheet (1-based, header = 1). */
 async function muatTabel_(env, namaSheet, header) {
@@ -904,6 +922,8 @@ function barisRhkKeObjek_(r) {
     satuan: String(r.Satuan || ''), aturan: String(r.Aturan_Hitung || ''),
     durasiStd: Number(r.Durasi_Standar_Menit) || 0,
     akses: String(r.Akses_Eviden || 'link') === 'privat' ? 'privat' : 'link',
+    kategori: String(r.Kategori_Laporan || 'utama') === 'tambahan' ? 'tambahan' : 'utama',
+    output: String(r.Output || ''),
     aktif: String(r.Aktif || 'YA') !== 'TIDAK' };
 }
 async function bacaSemuaRhk_(env) {
@@ -924,8 +944,13 @@ async function tulisSatuRhk_(env, r, tabelRhk) {
     bersihTeks_(r.targetWaktu, 60), bersihTeks_(r.satuan, 40),
     bersihTeks_(r.aturan, 300), Number(r.durasiStd) || 0,
     r.akses === 'privat' ? 'privat' : 'link',
-    r.aktif === false ? 'TIDAK' : 'YA', stempel_()];
+    r.aktif === false ? 'TIDAK' : 'YA', stempel_(),
+    (r.kategori === 'tambahan' ? 'tambahan' : 'utama'),
+    bersihTeks_(r.output, 60)];
   const t = tabelRhk || await muatTabel_(env, SHEET_RHK_, HEADER_RHK_);
+  if (JSON.stringify(t.header) !== JSON.stringify(HEADER_RHK_)) {
+    await sheetsValuesUpdate_(env, `${SHEET_RHK_}!A1:${kolomHuruf_(HEADER_RHK_.length)}1`, [HEADER_RHK_]);
+  }
   for (const row of t.rows) {
     if (Number(row.ID_RHK) === Number(r.id)) {
       await sheetsValuesUpdate_(env,
@@ -2699,6 +2724,85 @@ async function statusPing_(env) {
     aplikasiTersaji: false,
     catatan: 'Backend Workers aktif. Buka aplikasi (PWA) dari hosting mandirinya; ?action=ping tetap JSON ini.' };
 }
+/* ==================== LAPORAN BULANAN: SHEET + LOGO ========================
+   Batch 4 restyle (2026-12-01): keluaran kedua laporan adalah Google Sheet
+   (bukan Doc). Worker membuat spreadsheet baru di folder Drive utama,
+   menulis tab LKH / WFH / Lampiran, memformat header, lalu memberi pemilik
+   akses tulis. Logo sampul diambil lewat ambilGambar_ (proxy tanpa CORS). */
+async function ambilGambar_(env, url) {
+  const u = String(url || '').trim();
+  if (!/^https?:\/\//i.test(u)) throw new Error('Tautan gambar harus http(s).');
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 15000);
+  let resp;
+  try {
+    resp = await fetch(u, { signal: ctrl.signal, redirect: 'follow' });
+  } catch (e) {
+    clearTimeout(to);
+    throw new Error('Gambar tidak bisa diunduh dari tautan itu.');
+  }
+  clearTimeout(to);
+  if (!resp.ok) throw new Error('Gambar tidak bisa diunduh (HTTP ' + resp.status + ').');
+  const mime = String(resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (mime && !mime.startsWith('image/')) throw new Error('Tautan itu bukan gambar (tipe: ' + mime + ').');
+  const buf = await resp.arrayBuffer();
+  if (!buf || buf.byteLength === 0) throw new Error('Gambar kosong.');
+  if (buf.byteLength > 5 * 1024 * 1024) throw new Error('Gambar lebih dari 5 MB.');
+  let b64 = '';
+  const bytes = new Uint8Array(buf);
+  const CH = 8192;
+  for (let i = 0; i < bytes.length; i += CH) {
+    b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  }
+  return { base64: btoa(b64), mime: mime || 'image/jpeg', ukuran: buf.byteLength };
+}
+
+async function buatLaporanSheet_(env, sheet) {
+  if (!sheet || !Array.isArray(sheet.tabs) || !sheet.tabs.length) {
+    throw new Error('Data Sheet laporan tidak lengkap.');
+  }
+  const root = await folderRoot_(env);
+  const judul = String(sheet.title || 'Laporan Kinerja').slice(0, 120);
+  const dibuat = await gapiJson_(env, DRIVE_BASE, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: judul,
+      mimeType: 'application/vnd.google-apps.spreadsheet',
+      parents: root && root.id ? [root.id] : undefined }) });
+  const id = dibuat && dibuat.id;
+  if (!id) throw new Error('Google Drive tidak mengembalikan ID spreadsheet.');
+  const url = dibuat.webViewLink || ('https://docs.google.com/spreadsheets/d/' + id + '/edit');
+  const reqs = [];
+  sheet.tabs.forEach((t, i) => {
+    if (i === 0) reqs.push({ updateSheetProperties: { properties: { sheetId: 0, title: t.name }, fields: 'title' } });
+    else reqs.push({ addSheet: { properties: { title: t.name } } });
+  });
+  await sheetsStrukturBatchId_(env, id, reqs);
+  await sheetsValuesBatchUpdateId_(env, id, sheet.tabs.map((t) => ({
+    range: t.name + '!A1', values: t.rows.map((r) => r.map((v) => v == null ? '' : v)),
+  })));
+  const meta = await sheetsGetId_(env, id);
+  const idPerTab = {};
+  (meta.sheets || []).forEach((s) => { if (s.properties) idPerTab[s.properties.title] = s.properties.sheetId; });
+  const freqs = [];
+  sheet.tabs.forEach((t) => {
+    const sid = idPerTab[t.name];
+    if (sid === undefined) return;
+    (t.headerRows || []).forEach((r) => {
+      freqs.push({ repeatCell: { range: { sheetId: sid, startRowIndex: r, endRowIndex: r + 1 },
+        cell: { userEnteredFormat: { textFormat: { bold: true },
+          backgroundColor: { red: 0.85, green: 0.85, blue: 0.85 } } },
+        fields: 'userEnteredFormat(textFormat,backgroundColor)' } });
+    });
+    (t.widths || []).forEach((w, ci) => {
+      freqs.push({ updateDimensionProperties: { range: { sheetId: sid, dimension: 'COLUMNS', startIndex: ci, endIndex: ci + 1 },
+        properties: { pixelSize: w }, fields: 'pixelSize' } });
+    });
+  });
+  if (freqs.length) await sheetsStrukturBatchId_(env, id, freqs);
+  await pastikanPenulisFolder_(env, id);
+  return { spreadsheetId: id, url, title: judul };
+}
+
 async function jalankanAction_(env, action, body) {
   switch (action) {
     case 'logout':
@@ -2827,6 +2931,8 @@ async function jalankanAction_(env, action, body) {
       return { folderDrive: info, pesan: 'Folder Drive disimpan: ' + info.nama };
     }
     case 'simpanArsip': return await simpanArsipLaporan_(env, body.arsip || body);
+    case 'buatLaporanSheet': return await buatLaporanSheet_(env, body.sheet || {});
+    case 'ambilGambar': return await ambilGambar_(env, body.url || '');
     case 'listArsip': return { arsip: await bacaArsip_(env) };
     case 'syncPush': return await sinkronDorong_(env, body);
     case 'syncPull': return await sinkronTarik_(env, body);

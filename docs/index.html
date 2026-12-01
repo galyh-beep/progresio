@@ -1018,7 +1018,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1173,7 +1173,7 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", riwayatLaporan:[], modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
   /* Migrasi backend sekali jalan (2026-11-26): penyimpanan lama yang masih
      menunjuk URL GAS (atau kosong) dialihkan ke Worker bawaan, dan token
      sesi PIN lama dibuang karena tidak berlaku di Worker — pengguna masuk
@@ -1206,7 +1206,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -3019,12 +3019,17 @@ function renderSettings(){
   updateStorageStatus();
   applyAccordions();
 }
+/* Output laporan per RHK (kolom Output di LKH): dipilih user, bukan ditebak.
+   Datalist memberi saran + tetap bisa tulis bebas. */
+const OUTPUT_OPTS = ["Dokumen","Surat","Kegiatan","File (Softcopy)","Daftar/list","Laporan"];
+function outputDatalistHtml(){ return '<datalist id="outputOpts">'+OUTPUT_OPTS.map(o=>'<option value="'+o+'">').join("")+'<option value="Lainnya"></datalist>'; }
 function renderRhkMeta(){
   const z = $("#rhkMetaZone"); if(!z) return;
-  z.innerHTML = '<div class="card"><h3>RHK — satuan, aturan hitung &amp; eviden</h3><p class="small muted" style="margin:0">Mengikuti model Claude: AI hanya menentukan <b>angka</b> realisasi; satuan diambil dari kolom ini. Durasi standar dipakai sebagai estimasi norma bila jam belum terisi. Akses eviden bawaan per RHK bisa ditimpa per entri.</p>'
+  z.innerHTML = '<div class="card"><h3>RHK — satuan, aturan hitung, output &amp; eviden</h3><p class="small muted" style="margin:0">Mengikuti model Claude: AI hanya menentukan <b>angka</b> realisasi; satuan diambil dari kolom ini. Durasi standar dipakai sebagai estimasi norma bila jam belum terisi. Akses eviden bawaan per RHK bisa ditimpa per entri.</p>' + outputDatalistHtml()
     + RHKS.map(r=>'<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px"><b>RHK '+r.id+' — '+esc(r.name)+'</b>'
       + '<div class="timerow"><div class="field"><label>Satuan</label><input data-rm="'+r.id+'" data-k="satuan" value="'+esc(r.satuan||"")+'" placeholder="cth. layanan"/></div><div class="field"><label>Durasi standar (menit)</label><input type="number" min="0" step="5" data-rm="'+r.id+'" data-k="durasiStd" value="'+(r.durasiStd||0)+'"/></div></div>'
       + '<div class="field"><label>Aturan hitung</label><textarea data-rm="'+r.id+'" data-k="aturan" rows="2" data-tumbuh placeholder="cth. 1 permohonan = 1 layanan">'+esc(r.aturan||"")+'</textarea></div>'
+      + '<div class="field"><label>Output laporan (kolom Output di LKH)</label><input data-rm="'+r.id+'" data-k="output" list="outputOpts" value="'+esc(r.output||"")+'" placeholder="cth. Dokumen — pilih saran atau tulis bebas"/></div>'
       + '<div class="field"><label>Akses eviden bawaan</label><select data-rm="'+r.id+'" data-k="akses"><option value="link"'+(r.akses!=="privat"?" selected":"")+'>Siapa saja dengan link · hanya-lihat</option><option value="privat"'+(r.akses==="privat"?" selected":"")+'>Privat (data sensitif)</option></select></div>'
       + '<div class="field"><label>Kategori laporan</label><select data-rm="'+r.id+'" data-k="kategori"><option value="utama"'+(r.kategori!=="tambahan"?" selected":"")+'>Utama</option><option value="tambahan"'+(r.kategori==="tambahan"?" selected":"")+'>Tambahan</option></select></div></div>').join("")
     + '<button class="btn primary" id="rhkMetaSave" style="margin-top:14px;min-height:46px">Simpan pengaturan RHK</button></div>';
@@ -3032,7 +3037,7 @@ function renderRhkMeta(){
   tumbuhkan(z);
   $("#rhkMetaSave").addEventListener("click", ()=>{
     z.querySelectorAll("[data-rm]").forEach(inp=>{ const r = RHKS.find(x=>x.id===Number(inp.dataset.rm)); if(!r) return; const k = inp.dataset.k; r[k] = k==="durasiStd" ? Math.max(0, Number(inp.value)||0) : inp.value; });
-    saveStore(); renderAll(); renderSettings(); toast("Satuan, aturan hitung, akses & kategori RHK tersimpan");
+    saveStore(); renderAll(); renderSettings(); toast("Satuan, aturan hitung, output, akses & kategori RHK tersimpan");
   });
 }
 function renderAiDiag(){
@@ -3379,10 +3384,11 @@ function renderWizard(){
 }
 function renderWizRhkMeta(){
   const z = $("#rhkMetaWizCard"); if(!z || !wizDraft) return;
-  z.innerHTML = '<h3>Satuan, aturan hitung, durasi standar &amp; akses eviden</h3><p class="small muted" style="margin:0">Per RHK, mengikuti model Claude — contoh: RHK perizinan bersatuan “layanan” dengan aturan “1 permohonan = 1 layanan”, jadi 5 berkas KRS untuk 1 mahasiswa dihitung 1 layanan, bukan 5.</p>'
+  z.innerHTML = '<h3>Satuan, aturan hitung, durasi standar, output &amp; akses eviden</h3><p class="small muted" style="margin:0">Per RHK, mengikuti model Claude — contoh: RHK perizinan bersatuan “layanan” dengan aturan “1 permohonan = 1 layanan”, jadi 5 berkas KRS untuk 1 mahasiswa dihitung 1 layanan, bukan 5.</p>' + outputDatalistHtml()
     + wizDraft.rhks.map(r=>'<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><b style="font-size:15px">RHK '+r.id+' — '+esc(r.name)+'</b>'
       + '<div class="timerow"><div class="field"><label>Satuan</label><input data-wm="'+r.id+'" data-k="satuan" value="'+esc(r.satuan||"")+'"/></div><div class="field"><label>Durasi standar (mnt)</label><input type="number" min="0" step="5" data-wm="'+r.id+'" data-k="durasiStd" value="'+(r.durasiStd||0)+'"/></div></div>'
       + '<div class="field"><label>Aturan hitung</label><textarea data-wm="'+r.id+'" data-k="aturan" rows="2" data-tumbuh>'+esc(r.aturan||"")+'</textarea></div>'
+      + '<div class="field"><label>Output laporan (kolom Output di LKH)</label><input data-wm="'+r.id+'" data-k="output" list="outputOpts" value="'+esc(r.output||"")+'" placeholder="cth. Dokumen — pilih saran atau tulis bebas"/></div>'
       + '<div class="field"><label>Akses eviden</label><select data-wm="'+r.id+'" data-k="akses"><option value="link"'+(r.akses!=="privat"?" selected":"")+'>Siapa saja dengan link · hanya-lihat</option><option value="privat"'+(r.akses==="privat"?" selected":"")+'>Privat (data sensitif)</option></select></div></div>').join("");
   z.querySelectorAll("[data-wm]").forEach(inp=>inp.addEventListener("input", ()=>{ const r = wizDraft.rhks.find(x=>x.id===Number(inp.dataset.wm)); if(!r) return; const k = inp.dataset.k; r[k] = k==="durasiStd" ? Math.max(0, Number(inp.value)||0) : inp.value; }));
   tumbuhkan(z);
@@ -3493,29 +3499,112 @@ function exportPDF(sel){
   download(new Blob([pdf], {type:"application/pdf"}), "progresio-"+sel.label.toLowerCase().replace(/\s+/g,"-")+".pdf");
   toast("PDF diunduh — "+es.length+" entri");
 }
-/* ---------------- Laporan bulanan — Batch 4 (2026-12-01) ----------------
+/* ---------------- Laporan bulanan — Batch 4 (2026-12-01) + restyle (2026-12-01) ----------------
    Keputusan Ardian: ikut pola Claude — SATU PDF 4 bagian (Sampul, LKH,
    Rekap WFH masing-masing berpengesahan, Lampiran ringkasan), pemilih Bulan
    laporan + Tanggal pengesahan, bulan pertama November 2026, semua RHK
    Utama dulu (kategori bisa diubah per RHK di Pengaturan tanpa bangun
    ulang), kota pengesahan Jambi. Kolom TTD HANYA kotak anchor QR-Code
    untuk mesin TTD digital (mis. SRIKANDI) — gambar TTD tidak dimasukkan
-   ke PDF; TTD tempel gambar dilakukan manual pada file DOC laporan.
+   ke PDF; TTD tempel gambar dilakukan manual pada file Sheet laporan.
+   Restyle 2026-12-01: PDF mengikuti format spreadsheet Ardian (A4, sampul
+   berlogo + identitas, LKH 6 kolom, Rekap WFH 6 kolom, pengesahan gaya
+   sheet, lampiran A-D dari PDF Claude); keluaran kedua Sheet (Worker
+   membuat Google Sheet di Drive), bukan Doc. Kolom Output LKH dari field
+   Output per RHK (dipilih user, bukan ditebak); logo sampul dari
+   SETTINGS.logoInstansi (bawaan kosong).
    PDF ditulis tangan seperti exportPDF (Helvetica, A4) — ditambah kotak
-   (operator re) untuk anchor QR dan word-wrap supaya uraian panjang
-   tidak terpotong di tepi halaman. */
+   (operator re) untuk anchor QR dan tabel bergaris dengan sel gabung. */
+/* ---- Data laporan (Batch 4 restyle, format spreadsheet Ardian) ---- */
+function nipSpasi(nip){ const d=String(nip||"").replace(/\D/g,""); if (d.length!==18) return String(nip||""); return d.slice(0,8)+" "+d.slice(8,14)+" "+d.slice(14,15)+" "+d.slice(15); }
+function fmtTglLap(k){ const d=parseKey(k); return HARI[d.getDay()]+", "+pad(d.getDate())+" "+BULAN[d.getMonth()]+" "+d.getFullYear(); }
+/* Jam tanpa hitung ganda: interval [mulai, selesai] per hari digabung dulu
+   (entri yang tumpang tindih hanya dihitung sekali); entri tanpa jam
+   menyumbang durasiEntry-nya apa adanya. */
+function menitPerHariTanpaGanda(es){
+  const perHari = {}; let total = 0;
+  const interval = {};
+  es.forEach(e=>{
+    const a=toMin(e.start), b=toMin(e.end);
+    if (a!=null && b!=null && b>a){ (interval[e.date] = interval[e.date]||[]).push([a,b]); return; }
+    const mn = durasiEntry(e).menit; if (mn>0){ perHari[e.date]=(perHari[e.date]||0)+mn; total+=mn; }
+  });
+  Object.keys(interval).forEach(k=>{
+    const iv = interval[k].sort((x,y)=>x[0]-y[0]); let s=0, cur=null;
+    iv.forEach(([a,b])=>{ if(!cur) cur=[a,b]; else if(a<=cur[1]) cur[1]=Math.max(cur[1],b); else { s+=cur[1]-cur[0]; cur=[a,b]; } });
+    if (cur) s+=cur[1]-cur[0];
+    perHari[k]=(perHari[k]||0)+s; total+=s;
+  });
+  return { perHari, total };
+}
+function jkeBulan(y, m, es, ring){
+  const gab = menitPerHariTanpaGanda(es);
+  const days = new Date(y, m+1, 0).getDate();
+  let hariOk=0, hariKurang=0, hariKosong=0, terpenuhi=0, luar=0;
+  for (let d=1; d<=days; d++){
+    const dt=new Date(y,m,d), k=dkey(dt), t=targetMenit(k), p=gab.perHari[k]||0;
+    if (!isWorkday(dt) || liburCutiOn(k)){ if (p>0) luar+=p; continue; }
+    terpenuhi+=p;
+    if (p<=0) hariKosong++; else if (p>=t) hariOk++; else hariKurang++;
+  }
+  const tglWfh = [...new Set(es.filter(e=>e.mode==="WFH").map(e=>e.date))];
+  const tglDl = [...new Set(es.filter(e=>e.mode==="Dinas Luar").map(e=>e.date))];
+  const target = ring.target;
+  /* JKE per pekan (Senin–Minggu, dipotong ke dalam bulan). */
+  const pekan = [];
+  const pertama = new Date(y, m, 1);
+  const geser = (pertama.getDay()+6)%7;
+  let senin = new Date(y, m, 1-geser);
+  const akhir = new Date(y, m+1, 0);
+  while (senin <= akhir){
+    let pt=0, pp=0;
+    for (let i=0;i<7;i++){
+      const dt=new Date(senin.getFullYear(), senin.getMonth(), senin.getDate()+i);
+      if (dt.getMonth()!==m || dt.getFullYear()!==y) continue;
+      pt += targetMenit(dkey(dt)); pp += gab.perHari[dkey(dt)]||0;
+    }
+    pekan.push({ mulai:dkey(senin), target:pt, terpenuhi:pp, persen: pt? Math.round(pp/pt*100):0 });
+    senin = new Date(senin.getFullYear(), senin.getMonth(), senin.getDate()+7);
+  }
+  /* Pekan tanpa target maupun jam tercatat (mis. minggu 26 Okt yang hanya
+     berisi Minggu 1 Nov) tidak ditampilkan. */
+  for (let i=pekan.length-1;i>=0;i--) if (!(pekan[i].target>0 || pekan[i].terpenuhi>0)) pekan.splice(i,1);
+  return { hariKerja: ring.kerja + ring.wfh, target, terpenuhi,
+    persen: target? Math.round(terpenuhi/target*100):0,
+    kurang: Math.max(0, target-terpenuhi),
+    hariOk, hariKurang, hariKosong,
+    hariWfh: tglWfh.length, hariDinasLuar: tglDl.length,
+    luarHariKerja: luar, adaEstimasi: ring.adaEstimasi, pekan };
+}
 function laporanData(y, m, tgl){
   const es = monthEntries(y, m).slice().sort((a,b)=>a.date<b.date?-1:1);
   const ring = ringkasBulanFor(y, m);
+  const qs = Math.floor(m/3)*3;
+  const awalTriwulan = new Date(y, qs, 1), akhirBulan = new Date(y, m+1, 0);
   const perRhk = RHKS.map(r=>{
     const rs = es.filter(e=>e.rhk===r.id);
+    const kumEs = ENTRIES.filter(e=>{ const d=parseKey(e.date); return e.rhk===r.id && d>=awalTriwulan && d<=akhirBulan; });
+    const kumulatif = kumEs.reduce((a,e)=>a+(e.jumlah||1),0);
+    const bulanBerentri = new Set(kumEs.filter(e=>parseKey(e.date).getFullYear()===y).map(e=>e.date.slice(0,7))).size || 1;
+    const proyeksi = kumulatif ? Math.round(kumulatif/bulanBerentri*12) : 0;
+    const target = (r.targetKuantitas!=null && r.targetKuantitas>0) ? r.targetKuantitas : null;
     return { r, es: rs, bukti: rs.reduce((a,e)=>a+jmlBukti(e),0),
       jumlah: rs.reduce((a,e)=>a+(e.jumlah||1),0),
       menit: rs.reduce((a,e)=>a+durasiEntry(e).menit,0),
       adaEstimasi: rs.some(e=>durasiEntry(e).estimasi),
-      kategori: r.kategori==="tambahan" ? "tambahan" : "utama" };
+      kategori: r.kategori==="tambahan" ? "tambahan" : "utama",
+      kumulatif, target,
+      pctTarget: target!=null ? Math.round(rs.reduce((a,e)=>a+(e.jumlah||1),0)/target*100) : null,
+      proyeksi,
+      proyeksiStatus: target==null ? "" : (proyeksi>=target ? "Di jalur" : "Perlu percepatan") };
   });
-  return { y, m, tgl, es, ring, perRhk,
+  const wfhHari = [];
+  es.filter(e=>e.mode==="WFH").forEach(e=>{
+    let g = wfhHari.find(x=>x.date===e.date);
+    if (!g){ g = { date:e.date, es:[] }; wfhHari.push(g); }
+    g.es.push(e);
+  });
+  return { y, m, tgl, es, ring, perRhk, jke: jkeBulan(y, m, es, ring), wfhHari,
     belum: es.filter(e=>!e.rhk),
     triwulan: ["I","II","III","IV"][Math.floor(m/3)],
     kota: SETTINGS.kotaPengesahan || "Jambi" };
@@ -3525,9 +3614,28 @@ function tglPengesahanStr(tgl){
   return d.getDate()+" "+BULAN[d.getMonth()]+" "+d.getFullYear();
 }
 function fmtDurasiPdf(m){ if(!m) return "0 jam"; return fmtDurasi(m); }
-function lapPdfString(d){
+/* Logo sampul PDF: JPEG ditempel sebagai XObject DCTDecode. Karena builder
+   PDF memakai string (harus ASCII murni), byte JPEG dikode ASCII85. */
+function b64keBytes(b64){ const bin=atob(String(b64).replace(/\s/g,"")); const out=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i); return out; }
+function ascii85(bytes){
+  let out="";
+  for(let i=0;i<bytes.length;i+=4){
+    const n=Math.min(4, bytes.length-i);
+    /* Aritmetika (bukan bitwise): nilai 4 byte bisa melewati 2^31 dan
+       bitwise JS akan mengubahnya negatif — sisa bagi jadi negatif. */
+    let v=0; for(let j=0;j<4;j++) v=v*256+(j<n?bytes[i+j]:0);
+    if(n===4 && v===0){ out+="z"; continue; }
+    const ch=[]; let vv=v;
+    for(let j=0;j<5;j++){ ch.unshift(String.fromCharCode(vv%85+33)); vv=Math.floor(vv/85); }
+    out+=ch.slice(0,n+1).join("");
+  }
+  return out+"~>";
+}
+function lapPdfString(d, logo){
   const W=595, H=842, M=48, CW=W-2*M;
-  const pages=[[]]; let y=H-M;
+  const pages=[]; let y=H-M, nomorAktif=false, nomorBag=0;
+  function halamanBaru(){ const pg={ops:[], nomor: nomorAktif? ++nomorBag : null}; pages.push(pg); y=H-M; return pg; }
+  halamanBaru();
   const escPdf = s => String(s==null?"":s).replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)").replace(/[^\x20-\x7E]/g,"?");
   function lebar(t, s){ let w=0; for (const c of String(t)){ const code=c.charCodeAt(0); w += (code>=65&&code<=90)?0.62 : (c===" "?0.28 : (c==="."||c===","||c===":"||c===";"||c==="-")?0.28 : 0.5); } return w*s; }
   function pecah(t, s, maxW){
@@ -3542,31 +3650,107 @@ function lapPdfString(d){
     if (cur) out.push(cur); return out.length?out:[""];
   }
   function cur(){ return pages[pages.length-1]; }
-  function tulisDi(t, s, b, x, yy){ cur().push({t:escPdf(t), s, b:b?1:0, x, y:yy}); }
+  function tulisDi(t, s, b, x, yy, c){ cur().ops.push({t:escPdf(t), s, b:b?1:0, x, y:yy, c:c||null}); }
   function tulis(t, s, b, x){
-    if (y < M+14){ pages.push([]); y=H-M; }
+    if (y < M+14){ halamanBaru(); }
     tulisDi(t, s, b, (x==null?M:x), y); y -= s+4;
   }
   function para(t, s, b, indent){ const xx=M+(indent||0); pecah(t, s, CW-(indent||0)).forEach(ln=>tulis(ln, s, b, xx)); }
   function tengah(t, s, b){ tulis(t, s, b, (W-lebar(t,s))/2); }
   function spasi(h){ y-=h; }
-  function butuh(h){ if (y-h < M){ pages.push([]); y=H-M; } }
-  function baru(){ pages.push([]); y=H-M; }
-  function kotak(x, yTop, w, h){ cur().push({rect:[x, yTop-h, w, h]}); }
+  function butuh(h){ if (y-h < M){ halamanBaru(); } }
+  function baru(){ nomorAktif=true; nomorBag=0; halamanBaru(); }
+  function kotak(x, yTop, w, h, fill){ cur().ops.push({rect:[x, yTop-h, w, h], fill:fill||null}); }
   function kolomTengah(baris, cx, colW, yTop){
     let yy=yTop;
     baris.forEach(ln=>{ pecah(ln.t, ln.s, colW-8).forEach(p=>{ tulisDi(p, ln.s, ln.b, cx-lebar(p,ln.s)/2, yy); yy-=ln.s+4; }); });
     return yy;
   }
-  function pengesahan(){
+  /* Blok identitas "Label : nilai" — label 146pt, nilai mulai M+158. */
+  function identitas(baris){
+    baris.forEach(([lab, nil])=>{
+      const lines = pecah(String(nil==null?"":nil), 10, CW-158);
+      lines.forEach((ln,i)=>{
+        if (i===0 && lab){ tulisDi(lab, 10, 0, M, y); tulisDi(":", 10, 0, M+146, y); }
+        tulisDi(ln, 10, 0, M+158, y); y -= 14;
+      });
+    });
+  }
+  /* Tabel: garis sel, header abu-abu, sel gabung vertikal (spanCols) untuk
+     kelompok baris. Header diulang tiap ganti halaman. */
+  function tabel(kolom, header, grup, fontS){
+    const s = fontS || 9;
+    const xs = []; let xx = M; kolom.forEach(k=>{ xs.push(xx); xx += k.w; });
+    const pad = 4, lh = s+4;
+    function selBaris(c, ci){
+      if (!c) return [""];
+      if (c.lines) return c.lines.slice();
+      return pecah(String(c.t==null?"":c.t), (c.s||s), kolom[ci].w-2*pad);
+    }
+    function barisTinggi(row){
+      let n = 1;
+      row.forEach((c,ci)=>{ n = Math.max(n, selBaris(c, ci).length); });
+      return n*lh + 2*pad;
+    }
+    let hh = 1;
+    header.forEach((h,ci)=>{ hh = Math.max(hh, pecah(h, s, kolom[ci].w-2*pad).length); });
+    const hH = hh*lh + 2*pad;
+    let headerDigambar = false;
+    function gambarHeader(){
+      header.forEach((h,ci)=>{
+        kotak(xs[ci], y, kolom[ci].w, hH, [0.9,0.9,0.9]);
+        const lines = pecah(h, s, kolom[ci].w-2*pad);
+        let yy = y - pad - s;
+        lines.forEach(ln=>{ tulisDi(ln, s, 1, xs[ci]+(kolom[ci].w-lebar(ln,s))/2, yy); yy -= lh; });
+      });
+      y -= hH; headerDigambar = true;
+    }
+    function gambarBaris(row, yTop, hRow, spanH){
+      row.forEach((c,ci)=>{
+        if (!c) return;
+        const h = (spanH && spanH[ci]) || hRow;
+        kotak(xs[ci], yTop, kolom[ci].w, h, null);
+        const lines = selBaris(c, ci);
+        const totalT = lines.length*lh;
+        let yy = yTop - pad - s;
+        if (spanH && spanH[ci]) yy = yTop - (h - totalT)/2 - s + 2;
+        lines.forEach(ln=>{
+          const al = c.align || kolom[ci].align || "l";
+          const cs = c.s || s;
+          const x = al==="c" ? xs[ci]+(kolom[ci].w-lebar(ln,cs))/2
+                  : al==="r" ? xs[ci]+kolom[ci].w-pad-lebar(ln,cs)
+                  : xs[ci]+pad;
+          tulisDi(ln, cs, c.b?1:0, x, yy, c.c||null); yy -= lh;
+        });
+      });
+    }
+    grup.forEach(g=>{
+      const hs = g.rows.map(barisTinggi);
+      const totalH = hs.reduce((a,b)=>a+b,0);
+      const perluHeader = headerDigambar ? 0 : hH;
+      if (y - perluHeader - totalH < M){ halamanBaru(); headerDigambar = false; }
+      if (!headerDigambar) gambarHeader();
+      g.rows.forEach((row, ri)=>{
+        if (y - hs[ri] < M){ halamanBaru(); headerDigambar = false; gambarHeader(); }
+        const spanH = {};
+        if (ri===0 && g.spanCols) g.spanCols.forEach(ci=>{ spanH[ci] = totalH; });
+        gambarBaris(row, y, hs[ri], ri===0 ? spanH : null);
+        y -= hs[ri];
+      });
+    });
+  }
+  function pengesahan(denganTanggal){
     butuh(225);
     spasi(8);
-    const ket = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
-    tulisDi(ket, 10, 0, W-M-lebar(ket,10), y); y-=22;
+    if (denganTanggal){
+      const ket = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
+      tulisDi(ket, 10, 0, W-M-lebar(ket,10), y); y-=22;
+    } else y-=6;
     const boxS=76, colW=(CW-24)/2;
     const cxL=M+colW/2, cxR=M+colW+24+colW/2;
-    tulisDi("Dibuat oleh", 9, 0, cxL-lebar("Dibuat oleh",9)/2, y);
-    tulisDi("Pejabat penilai", 9, 0, cxR-lebar("Pejabat penilai",9)/2, y);
+    tulisDi("Pegawai Yang Dinilai", 9, 0, cxL-lebar("Pegawai Yang Dinilai",9)/2, y);
+    tulisDi("Mengetahui,", 9, 0, cxR-lebar("Mengetahui,",9)/2, y); y-=13;
+    tulisDi("Pejabat Penilai Kinerja", 9, 0, cxR-lebar("Pejabat Penilai Kinerja",9)/2, y);
     y-=13;
     kotak(cxL-boxS/2, y, boxS, boxS); kotak(cxR-boxS/2, y, boxS, boxS);
     tulisDi("QR-Code", 9, 0, cxL-lebar("QR-Code",9)/2, y-30);
@@ -3574,92 +3758,183 @@ function lapPdfString(d){
     tulisDi("QR-Code", 9, 0, cxR-lebar("QR-Code",9)/2, y-30);
     tulisDi("TTE", 9, 1, cxR-lebar("TTE",9)/2, y-44);
     y-=boxS+16;
-    const kiri=[{t:PROFILE.nama||"-", s:11, b:1}, {t:(PROFILE.labelNip||"NIP")+" "+(PROFILE.nip||"-"), s:10, b:0}, {t:PROFILE.jabatan||"", s:10, b:0}].filter(x=>x.t);
-    const kanan=[{t:PROFILE.atasan||"-", s:11, b:1}, {t:"NIP "+(PROFILE.nipAtasan||"-"), s:10, b:0}, {t:PROFILE.jabatanAtasan||"", s:10, b:0}].filter(x=>x.t);
+    const kiri=[{t:PROFILE.nama||"-", s:11, b:1}, {t:(PROFILE.labelNip||"NIP")+". "+nipSpasi(PROFILE.nip||"-"), s:10, b:0}, {t:PROFILE.jabatan||"", s:10, b:0}].filter(x=>x.t);
+    const kanan=[{t:PROFILE.atasan||"-", s:11, b:1}, {t:"NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"), s:10, b:0}, {t:PROFILE.jabatanAtasan||"", s:10, b:0}].filter(x=>x.t);
     const yKiri=kolomTengah(kiri, cxL, colW, y), yKanan=kolomTengah(kanan, cxR, colW, y);
     y=Math.min(yKiri, yKanan)-8;
-    para("Ruang QR-Code di atas untuk pembubuhan tanda tangan elektronik (mis. SRIKANDI). TTD tempel berupa gambar tidak dimasukkan ke PDF ini - tempel manual pada file DOC laporan.", 8.5, 0);
+    para("Ruang QR-Code di atas untuk pembubuhan tanda tangan elektronik (mis. SRIKANDI). TTD tempel berupa gambar tidak dimasukkan ke PDF ini - tempel manual pada file Sheet laporan.", 8.5, 0);
   }
   /* --- 1. Sampul --- */
-  spasi(56);
-  tengah("LAPORAN KINERJA", 20, 1);
-  tengah("Triwulan "+d.triwulan+" Tahun "+d.y, 13, 0);
-  tengah("Bulan "+BULAN[d.m]+" "+d.y, 12, 0);
-  spasi(26);
-  para("Nama: "+(PROFILE.nama||"-"), 11, 0);
-  para((PROFILE.labelNip||"NIP")+": "+(PROFILE.nip||"-"), 11, 0);
-  para("Pangkat/Golongan: "+(PROFILE.pangkat||"-"), 11, 0);
-  para("Jabatan: "+(PROFILE.jabatan||"-"), 11, 0);
-  para("Unit kerja: "+(PROFILE.unit||"-"), 11, 0);
-  para("Unit organisasi: "+(PROFILE.unitOrganisasi||"-"), 11, 0);
-  spasi(12);
-  para("Laporan kinerja bulanan ASN - disusun dari catatan harian Progresio.", 10, 0);
-  para("Skor & rekap Progresio bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.", 8.5, 0);
-  spasi(14);
-  pengesahan();
+  spasi(40);
+  tengah("LAPORAN CAPAIAN KINERJA HARIAN", 16, 1);
+  tengah("PEGAWAI PEMERINTAH DENGAN PERJANJIAN KERJA", 16, 1);
+  tengah("BULAN "+BULAN[d.m].toUpperCase()+" "+d.y, 14, 1);
+  spasi(30);
+  if (logo && logo.b64){
+    const lw=120, lh=Math.round(120*logo.h/logo.w);
+    cur().ops.push({img:{x:(W-lw)/2, yTop:y+4, w:lw, h:lh}});
+    y -= lh+26;
+  } else spasi(20);
+  identitas([
+    ["NAMA", PROFILE.nama||"-"],
+    ["NIPPPK", nipSpasi(PROFILE.nip)],
+    ["JABATAN", String(PROFILE.jabatan||"-").toUpperCase()],
+    ["UNIT KERJA", PROFILE.unit||"-"],
+    ["UNIT ORGANISASI", PROFILE.unitOrganisasi||"-"],
+  ]);
+  y = 120;
+  tengah("UNIVERSITAS ISLAM NEGERI", 13, 1);
+  tengah("SULTHAN THAHA SAIFUDDIN JAMBI", 13, 1);
   /* --- 2. LKH --- */
   baru();
-  tengah("Laporan Kinerja Harian (LKH)", 15, 1);
-  tengah("Bulan "+BULAN[d.m]+" "+d.y+" - "+d.es.length+" entri", 11, 0);
+  tengah("LAPORAN CAPAIAN KINERJA HARIAN", 15, 1);
+  spasi(8);
+  identitas([
+    ["Nama", PROFILE.nama||"-"],
+    ["Nomor Induk Pegawai", nipSpasi(PROFILE.nip)],
+    ["Pangkat/Golongan", PROFILE.pangkat||"-"],
+    ["Jabatan", PROFILE.jabatan||"-"],
+    ["Unit Kerja", PROFILE.unit||"-"],
+    ["Unit Organisasi", PROFILE.unitOrganisasi||"-"],
+    ["Bulan", BULAN[d.m]+" "+d.y],
+  ]);
   spasi(10);
+  const kolomLkh = [{w:26,align:"c"},{w:116},{w:171},{w:60},{w:58,align:"c"},{w:68,align:"c"}];
+  const grupLkh = [];
+  let curGrup = null, curTgl = "";
   d.es.forEach((e,i)=>{
-    butuh(96);
-    para((i+1)+". "+fmtTgl(e.date)+"  "+(e.start?e.start.replace(".",":"):"-")+"-"+(e.end?e.end.replace(".",":"):"-")+"  -  "+(e.rhk?"RHK "+e.rhk:"Belum terpetakan"), 10.5, 1);
-    para("Rencana Aksi: "+aksiLabel(e), 10, 0);
-    para("Uraian: "+(e.uraian||"-"), 10, 0);
-    para("Realisasi: "+(e.realisasi||"-")+" ("+jumlahLabel(e)+")", 10, 0);
-    para("Bukti: "+(buktiLink(e)||"-"), 10, 0);
-    spasi(4);
+    if (e.date!==curTgl){ curTgl=e.date; curGrup={spanCols:[1], rows:[]}; grupLkh.push(curGrup); }
+    const r = e.rhk ? RHKS.find(x=>x.id===e.rhk) : null;
+    const wfh = e.mode==="WFH";
+    const kat = (r && r.kategori==="tambahan") ? "Tambahan" : "Utama";
+    const biru = wfh ? [0,0,1] : null;
+    curGrup.rows.push([
+      {t:String(i+1), align:"c", c:biru},
+      curGrup.rows.length===0 ? {t:fmtTglLap(e.date), c:biru} : null,
+      {t:e.uraian||"-", c:biru},
+      {t:(r? (r.output||"") : ""), c:biru},
+      {t:jumlahLabel(e), align:"c", c:biru},
+      {t:kat+(wfh?" (WFH)":""), align:"c", s:8, c:biru},
+    ]);
   });
-  pengesahan();
+  tabel(kolomLkh, ["NO","HARI, TANGGAL","URAIAN KINERJA","OUTPUT","VOLUME","KET"], grupLkh, 9);
+  spasi(10);
+  pengesahan(true);
   /* --- 3. Rekap WFH --- */
   baru();
-  tengah("Rekap WFH", 15, 1);
-  tengah("Bulan "+BULAN[d.m]+" "+d.y, 11, 0);
-  spasi(10);
-  const r=d.ring;
-  para("Total jam tercatat: "+fmtDurasiPdf(r.menit)+" dari target "+fmtDurasiPdf(r.target)+(r.adaEstimasi?" (sebagian estimasi)":""), 11, 0);
-  para("WFH: "+fmtDurasiPdf(r.menitWfh)+" ("+r.nWfh+" entri)", 11, 0);
-  para("Kantor: "+fmtDurasiPdf(r.menitKantor)+" ("+r.nKantor+" entri)", 11, 0);
-  para("Hari kerja: "+r.kerja+" - WFH: "+r.wfh+" - Libur: "+r.libur+" - Akhir pekan: "+r.weekend, 11, 0);
+  tengah("Rekapitulasi Pelaksanaan Work From Home", 14, 1);
+  tengah(BULAN[d.m]+" "+d.y, 13, 1);
   spasi(8);
-  para("Mode kerja mengikuti pengaturan Jadwal (WFH rutin "+(SETTINGS.hariWfh||["Jumat"]).join(", ")+") dan mode per entri.", 10, 0);
+  identitas([
+    ["Nama", PROFILE.nama||"-"],
+    ["NIP", String(PROFILE.nip||"").replace(/\D/g,"")],
+    ["Pangkat, Gol. Ruang", "PPPK / "+(PROFILE.pangkat||"-")],
+    ["Jabatan", PROFILE.jabatan||"-"],
+    ["Unit Kerja", PROFILE.unit||"-"],
+    ["", PROFILE.unitOrganisasi||"-"],
+  ]);
   spasi(10);
-  pengesahan();
+  if (!d.wfhHari.length){
+    para("Tidak ada pelaksanaan WFH pada bulan ini.", 10, 0);
+    spasi(8);
+  } else {
+    const kolomWfh = [{w:28,align:"c"},{w:92},{w:58,align:"c"},{w:58,align:"c"},{w:168},{w:95,align:"c"}];
+    const grupWfh = d.wfhHari.map((g,gi)=>({
+      spanCols:[0,1,2,3],
+      rows: g.es.map((e,ri)=>[
+        ri===0 ? {t:String(gi+1), align:"c"} : null,
+        ri===0 ? {t:fmtTglLap(g.date).split(", ")[1]} : null,
+        ri===0 ? {lines:["07.30","13.30"], align:"c"} : null,
+        ri===0 ? {lines:["12.00","16.30"], align:"c"} : null,
+        {t:e.uraian||"-"},
+        {t:jumlahLabel(e), align:"c"},
+      ])
+    }));
+    tabel(kolomWfh, ["No","Tanggal","Jam Masuk","Jam Pulang","Rencana Hasil Kerja (SKP)","Realisasi"], grupWfh, 9);
+    spasi(10);
+  }
+  pengesahan(false);
   /* --- 4. Lampiran ringkasan --- */
   baru();
-  tengah("Lampiran - Ringkasan", 15, 1);
-  tengah("Bulan "+BULAN[d.m]+" "+d.y, 11, 0);
+  tengah("LAMPIRAN: RINGKASAN CAPAIAN KINERJA "+BULAN[d.m].toUpperCase()+" "+d.y, 12, 1);
+  spasi(4);
+  tengah("Ringkasan pemantauan pribadi. Bukan bagian dari format resmi instansi.", 9, 0);
   spasi(10);
-  ["utama","tambahan"].forEach(kat=>{
-    const rows=d.perRhk.filter(p=>p.kategori===kat && p.es.length);
-    if(!rows.length) return;
-    para(kat==="utama"?"RHK Utama":"RHK Tambahan", 12, 1);
-    rows.forEach(p=>{
-      para("RHK "+p.r.id+" - "+p.r.name+": "+p.es.length+" entri, "+p.bukti+" bukti, "+p.jumlah+" "+(p.r.satuan||"satuan")+", "+fmtDurasiPdf(p.menit)+(p.adaEstimasi?" (sebagian estimasi)":""), 10, 0);
-    });
-    spasi(4);
-  });
-  const kosong=d.perRhk.filter(p=>!p.es.length);
-  if (kosong.length) para("Belum ada entri: RHK "+kosong.map(p=>p.r.id).join(", "), 10, 0);
-  if (d.belum.length) para(d.belum.length+" entri belum terpetakan di bulan ini.", 10, 0);
+  const jk = d.jke;
+  para("A. Jam Kerja Efektif (JKE)", 11, 1);
+  tabel([{w:200},{w:299}], ["Uraian","Nilai"], [{spanCols:[], rows:[
+    [{t:"Hari kerja dihitung"},{t:jk.hariKerja+" hari"}],
+    [{t:"Target JKE"},{t:fmtDurasiPdf(jk.target)}],
+    [{t:"JKE terpenuhi (tanpa hitung ganda)"},{t:fmtDurasiPdf(jk.terpenuhi)+(jk.adaEstimasi?" (sebagian estimasi)":"")}],
+    [{t:"Persentase JKE"},{t:jk.persen+"%"}],
+    [{t:"Kekurangan JKE"},{t:fmtDurasiPdf(jk.kurang)}],
+    [{t:"Hari target terpenuhi / kurang / kosong"},{t:jk.hariOk+" / "+jk.hariKurang+" / "+jk.hariKosong}],
+    [{t:"Hari WFH / Dinas Luar"},{t:jk.hariWfh+" / "+jk.hariDinasLuar}],
+    [{t:"Dikerjakan di luar hari kerja"},{t:fmtDurasiPdf(jk.luarHariKerja)}],
+  ]}], 9);
+  spasi(10);
+  para("B. Capaian per RHK", 11, 1);
+  tabel([{w:42,align:"c"},{w:129},{w:46,align:"c"},{w:55,align:"c"},{w:55,align:"c"},{w:40,align:"c"},{w:40,align:"c"},{w:92,align:"c"}],
+    ["RHK","Nama","Kategori","Bulan ini","Kumulatif","Target","% target","Proyeksi akhir tahun"],
+    [{spanCols:[], rows: d.perRhk.map(p=>[
+      {t:"RHK "+p.r.id, align:"c"},
+      {t:p.r.name},
+      {t:p.kategori==="tambahan"?"Tambahan":"Utama", align:"c"},
+      {t:p.jumlah+" "+(p.r.satuan||"satuan"), align:"c"},
+      {t:p.kumulatif+" "+(p.r.satuan||"satuan"), align:"c"},
+      {t:p.target!=null? String(p.target):"-", align:"c"},
+      {t:p.pctTarget!=null? p.pctTarget+"%":"-", align:"c"},
+      {lines:[String(p.proyeksi)].concat(p.proyeksiStatus? [p.proyeksiStatus] : []), align:"c"},
+    ])}], 8);
+  spasi(10);
+  para("C. Pembagian jam per RHK (bulan ini)", 11, 1);
+  const totMenit = d.perRhk.reduce((a,p)=>a+p.menit,0);
+  tabel([{w:42,align:"c"},{w:250},{w:110,align:"c"},{w:97,align:"c"}],
+    ["RHK","Nama","Jam tercatat","% dari total"],
+    [{spanCols:[], rows: d.perRhk.filter(p=>p.menit>0).map(p=>[
+      {t:"RHK "+p.r.id, align:"c"},
+      {t:p.r.name},
+      {t:fmtDurasiPdf(p.menit), align:"c"},
+      {t:(totMenit? Math.round(p.menit/totMenit*100):0)+"%", align:"c"},
+    ])}], 9);
+  spasi(10);
+  para("D. JKE per pekan", 11, 1);
+  tabel([{w:130},{w:130,align:"c"},{w:130,align:"c"},{w:109,align:"c"}],
+    ["Pekan mulai","Target","Terpenuhi","%"],
+    [{spanCols:[], rows: jk.pekan.map(w=>[
+      {t:fmtTglLap(w.mulai).split(", ")[1]},
+      {t:fmtDurasiPdf(w.target), align:"c"},
+      {t:fmtDurasiPdf(w.terpenuhi), align:"c"},
+      {t:w.persen+"%", align:"c"},
+    ])}], 9);
+  spasi(10);
+  para("Proyeksi memakai rata-rata capaian per bulan pencatatan dikali 12. Ini perkiraan, bukan jaminan.", 8.5, 0);
   spasi(6);
-  para("Total: "+d.es.length+" entri - "+d.es.reduce((a,e)=>a+jmlBukti(e),0)+" bukti - "+fmtDurasiPdf(d.ring.menit)+".", 11, 1);
-  spasi(8);
   para("Skor & rekap Progresio bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.", 8.5, 0);
   /* --- Serialisasi PDF (pola yang sama dengan exportPDF) --- */
   let objs=[]; const add=o=>{ objs.push(o); return objs.length; };
   const fontR = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
   const fontB = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+  let imgId = 0;
+  if (logo && logo.b64){
+    const jb = b64keBytes(logo.b64);
+    const a85 = ascii85(jb);
+    imgId = add("<< /Type /XObject /Subtype /Image /Width "+logo.w+" /Height "+logo.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCII85Decode /DCTDecode] /Length "+a85.length+" >>\nstream\n"+a85+"\nendstream");
+  }
   const pageIds=[];
   pages.forEach(pg=>{
     let content="";
-    pg.forEach(op=>{
-      if (op.rect){ const rc=op.rect; content += "q 0.5 w 0.35 0.35 0.35 RG "+rc[0]+" "+rc[1]+" "+rc[2]+" "+rc[3]+" re S Q\n"; }
-      else if (op.t){ content += "BT /F"+(op.b?2:1)+" "+op.s+" Tf "+op.x+" "+op.y+" Td ("+op.t+") Tj ET\n"; }
+    pg.ops.forEach(op=>{
+      if (op.rect){ const rc=op.rect;
+        if (op.fill) content += op.fill.join(" ")+" rg "+rc[0]+" "+rc[1]+" "+rc[2]+" "+rc[3]+" re f\n";
+        content += "q 0.5 w 0 0 0 RG "+rc[0]+" "+rc[1]+" "+rc[2]+" "+rc[3]+" re S Q\n";
+      }
+      else if (op.img && imgId){ content += "q "+op.img.w+" 0 0 "+op.img.h+" "+op.img.x+" "+(op.img.yTop-op.img.h)+" cm /Im1 Do Q\n"; }
+      else if (op.t){ content += (op.c? op.c.join(" ") : "0 0 0")+" rg BT /F"+(op.b?2:1)+" "+op.s+" Tf "+op.x+" "+op.y+" Td ("+op.t+") Tj ET\n"; }
     });
+    if (pg.nomor!=null){ const ns=String(pg.nomor); content += "0 0 0 rg BT /F1 9 Tf "+(W-M-lebar(ns,9))+" 28 Td ("+ns+") Tj ET\n"; }
     const cid = add("<< /Length "+content.length+" >>\nstream\n"+content+"endstream");
-    pageIds.push(add("<< /Type /Page /Parent PAGESREF /MediaBox [0 0 595 842] /Resources << /Font << /F1 "+fontR+" 0 R /F2 "+fontB+" 0 R >> >> /Contents "+cid+" 0 R >>"));
+    pageIds.push(add("<< /Type /Page /Parent PAGESREF /MediaBox [0 0 595 842] /Resources << /Font << /F1 "+fontR+" 0 R /F2 "+fontB+" 0 R >>"+(imgId? " /XObject << /Im1 "+imgId+" 0 R >>":"")+" >> /Contents "+cid+" 0 R >>"));
   });
   const pagesId = add("<< /Type /Pages /Kids ["+pageIds.map(i=>i+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>");
   objs = objs.map(o=>o.replace("PAGESREF", pagesId+" 0 R"));
@@ -3672,56 +3947,153 @@ function lapPdfString(d){
   pdf += "trailer\n<< /Size "+(objs.length+1)+" /Root "+catId+" 0 R >>\nstartxref\n"+xrefPos+"\n%%EOF";
   return pdf;
 }
-function lapDocString(d){
-  const rowsLkh = d.es.map((e,i)=>"<tr><td>"+(i+1)+"</td><td>"+esc(aksiLabel(e))+"</td><td>"+fmtTgl(e.date)+"</td><td>"+(e.start?e.start.replace(".",":"):"-")+"</td><td>"+(e.end?e.end.replace(".",":"):"-")+"</td><td>"+esc(e.uraian||"-")+"</td><td>"+esc(e.realisasi||"-")+"</td><td>"+(buktiLink(e)||"-")+"</td></tr>").join("");
-  const r=d.ring;
-  const pengesahanHtml = '<table border="0" cellspacing="0" cellpadding="8" style="width:100%;margin-top:12px"><tr>'
-    + '<td style="width:50%;text-align:center;vertical-align:top"><p>Dibuat oleh</p><div style="border:1px solid #888;width:110px;height:110px;margin:0 auto;text-align:center;line-height:110px;color:#888">QR-Code TTE</div><p><b>'+esc(PROFILE.nama||"-")+'</b><br/>'+esc((PROFILE.labelNip||"NIP")+" "+(PROFILE.nip||"-"))+'<br/>'+esc(PROFILE.jabatan||"")+'</p></td>'
-    + '<td style="width:50%;text-align:center;vertical-align:top"><p>Pejabat penilai</p><div style="border:1px solid #888;width:110px;height:110px;margin:0 auto;text-align:center;line-height:110px;color:#888">QR-Code TTE</div><p><b>'+esc(PROFILE.atasan||"-")+'</b><br/>'+esc("NIP "+(PROFILE.nipAtasan||"-"))+'<br/>'+esc(PROFILE.jabatanAtasan||"")+'</p></td></tr></table>'
-    + '<p style="font-size:9pt;color:#666">Ruang QR-Code di atas untuk pembubuhan tanda tangan elektronik (mis. SRIKANDI). Untuk TTD tempel berupa gambar, tempel manual pada kotak di atas.</p>';
-  const lampiranRows = ["utama","tambahan"].map(kat=>{
-    const rows=d.perRhk.filter(p=>p.kategori===kat && p.es.length);
-    if(!rows.length) return "";
-    return "<h3>RHK "+(kat==="utama"?"Utama":"Tambahan")+"</h3><table border=\"1\" cellspacing=\"0\" cellpadding=\"5\" style=\"border-collapse:collapse;font-family:Calibri;font-size:10pt\"><tr><th>RHK</th><th>Nama</th><th>Entri</th><th>Bukti</th><th>Realisasi</th><th>Jam</th></tr>"
-      + rows.map(p=>"<tr><td>RHK "+p.r.id+"</td><td>"+esc(p.r.name)+"</td><td>"+p.es.length+"</td><td>"+p.bukti+"</td><td>"+p.jumlah+" "+esc(p.r.satuan||"satuan")+"</td><td>"+fmtDurasiPdf(p.menit)+(p.adaEstimasi?" (sebagian estimasi)":"")+"</td></tr>").join("") + "</table>";
-  }).join("");
-  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Laporan Kinerja '+BULAN[d.m]+' '+d.y+'</title></head><body style="font-family:Calibri;font-size:11pt">'
-    + '<h1 style="text-align:center">LAPORAN KINERJA</h1><h2 style="text-align:center">Triwulan '+d.triwulan+' Tahun '+d.y+'</h2><h3 style="text-align:center">Bulan '+BULAN[d.m]+' '+d.y+'</h3>'
-    + '<p>Nama: <b>'+esc(PROFILE.nama||"-")+'</b><br/>'+esc((PROFILE.labelNip||"NIP")+": "+(PROFILE.nip||"-"))+'<br/>Pangkat/Golongan: '+esc(PROFILE.pangkat||"-")+'<br/>Jabatan: '+esc(PROFILE.jabatan||"-")+'<br/>Unit kerja: '+esc(PROFILE.unit||"-")+'<br/>Unit organisasi: '+esc(PROFILE.unitOrganisasi||"-")+'</p>'
-    + '<p style="font-size:9pt;color:#666">Laporan kinerja bulanan ASN - disusun dari catatan harian Progresio. Skor &amp; rekap Progresio bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.</p>'
-    + '<p style="text-align:right">'+esc((d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : ""))+'</p>' + pengesahanHtml
-    + '<h2>Laporan Kinerja Harian (LKH)</h2><p>Bulan '+BULAN[d.m]+' '+d.y+' - '+d.es.length+' entri</p>'
-    + '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;font-family:Calibri;font-size:10pt"><tr><th>No</th><th>Rencana Aksi</th><th>Tanggal</th><th>Jam Mulai</th><th>Jam Selesai</th><th>Uraian Pekerjaan</th><th>Realisasi</th><th>Link Bukti Dukung</th></tr>'+rowsLkh+'</table>'
-    + '<p style="text-align:right">'+esc((d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : ""))+'</p>' + pengesahanHtml
-    + '<h2>Rekap WFH</h2><p>Bulan '+BULAN[d.m]+' '+d.y+'</p>'
-    + '<p>Total jam tercatat: '+fmtDurasiPdf(r.menit)+' dari target '+fmtDurasiPdf(r.target)+(r.adaEstimasi?" (sebagian estimasi)":"")+'<br/>WFH: '+fmtDurasiPdf(r.menitWfh)+' ('+r.nWfh+' entri)<br/>Kantor: '+fmtDurasiPdf(r.menitKantor)+' ('+r.nKantor+' entri)<br/>Hari kerja: '+r.kerja+' - WFH: '+r.wfh+' - Libur: '+r.libur+' - Akhir pekan: '+r.weekend+'</p>'
-    + '<p style="text-align:right">'+esc((d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : ""))+'</p>' + pengesahanHtml
-    + '<h2>Lampiran - Ringkasan</h2><p>Bulan '+BULAN[d.m]+' '+d.y+'</p>' + lampiranRows
-    + (d.perRhk.filter(p=>!p.es.length).length ? '<p>Belum ada entri: RHK '+d.perRhk.filter(p=>!p.es.length).map(p=>p.r.id).join(", ")+'</p>' : '')
-    + (d.belum.length ? '<p>'+d.belum.length+' entri belum terpetakan di bulan ini.</p>' : '')
-    + '<p><b>Total: '+d.es.length+' entri - '+d.es.reduce((a,e)=>a+jmlBukti(e),0)+' bukti - '+fmtDurasiPdf(d.ring.menit)+'.</b></p>'
-    + '<p style="font-size:9pt;color:#666">Dibuat dengan Progresio. Skor &amp; rekap bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.</p></body></html>';
+/* Logo sampul: diambil lewat Worker (tanpa CORS), diubah ke JPEG lewat
+   canvas supaya PDF tinggal menempelnya sebagai DCTDecode. Gagal = tanpa logo. */
+async function ambilLogoJpeg(url){
+  try{
+    const r = await gasCall({action:"ambilGambar", url:String(url||"").trim()}, 30000);
+    if (!r || !r.base64) return null;
+    const dataUrl = "data:"+(r.mime||"image/jpeg")+";base64,"+r.base64;
+    const img = await new Promise((res, rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error("gambar tidak bisa dibaca")); im.src=dataUrl; });
+    const nw = img.naturalWidth||0, nh = img.naturalHeight||0;
+    if (!nw || !nh) return null;
+    const sk = Math.min(1, 1000/Math.max(nw, nh));
+    const w = Math.max(1, Math.round(nw*sk)), h = Math.max(1, Math.round(nh*sk));
+    const cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+    const cx = cv.getContext("2d"); cx.fillStyle="#FFFFFF"; cx.fillRect(0,0,w,h); cx.drawImage(img,0,0,w,h);
+    const du = cv.toDataURL("image/jpeg", 0.92); const b64 = (du.split(",")[1]||"");
+    if (!b64) return null;
+    return { b64, w, h };
+  }catch(_){ return null; }
+}
+/* Data Sheet laporan: baris-baris siap tulis (tab LKH, WFH, Lampiran).
+   Worker hanya menulisnya — semua hitungan sudah di sini. */
+function laporanSheetData(d){
+  const nama = PROFILE.nama||"-";
+  const nipS = nipSpasi(PROFILE.nip);
+  const kotaTgl = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
+  const pengesahanRows = () => [[kotaTgl], [], ["Pegawai Yang Dinilai","","","","Mengetahui,",""], ["","","","","Pejabat Penilai Kinerja",""], [], [nama,"","","",PROFILE.atasan||"-",""], [(PROFILE.labelNip||"NIP")+". "+nipS,"","","","NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"),""], [PROFILE.jabatan||"","","",PROFILE.jabatanAtasan||"",""]];
+  const lkhRows = [
+    ["LAPORAN CAPAIAN KINERJA HARIAN"],
+    ["PEGAWAI PEMERINTAH DENGAN PERJANJIAN KERJA"],
+    ["BULAN "+BULAN[d.m].toUpperCase()+" "+d.y],
+    [],
+    ["Nama", nama],
+    ["Nomor Induk Pegawai", nipS],
+    ["Pangkat/Golongan", PROFILE.pangkat||"-"],
+    ["Jabatan", PROFILE.jabatan||"-"],
+    ["Unit Kerja", PROFILE.unit||"-"],
+    ["Unit Organisasi", PROFILE.unitOrganisasi||"-"],
+    ["Bulan", BULAN[d.m]+" "+d.y],
+    [],
+    ["NO","HARI, TANGGAL","URAIAN KINERJA","OUTPUT","VOLUME","KET"],
+  ];
+  let tglTerakhir = "";
+  d.es.forEach((e,i)=>{
+    const r = e.rhk ? RHKS.find(x=>x.id===e.rhk) : null;
+    const kat = (r && r.kategori==="tambahan") ? "Tambahan" : "Utama";
+    const tgl = e.date===tglTerakhir ? "" : fmtTglLap(e.date);
+    tglTerakhir = e.date;
+    lkhRows.push([i+1, tgl, e.uraian||"-", r? (r.output||"") : "", jumlahLabel(e), kat+(e.mode==="WFH"?" (WFH)":"")]);
+  });
+  lkhRows.push([], ...pengesahanRows());
+  const wfhRows = [
+    ["Rekapitulasi Pelaksanaan Work From Home"],
+    [BULAN[d.m]+" "+d.y],
+    [],
+    ["Nama", nama],
+    ["NIP", String(PROFILE.nip||"").replace(/\D/g,"")],
+    ["Pangkat, Gol. Ruang", "PPPK / "+(PROFILE.pangkat||"-")],
+    ["Jabatan", PROFILE.jabatan||"-"],
+    ["Unit Kerja", PROFILE.unit||"-"],
+    ["", PROFILE.unitOrganisasi||"-"],
+    [],
+    ["No","Tanggal","Jam Masuk","Jam Pulang","Rencana Hasil Kerja (SKP)","Realisasi"],
+  ];
+  if (!d.wfhHari.length){ wfhRows.push(["Tidak ada pelaksanaan WFH pada bulan ini."]); }
+  else d.wfhHari.forEach((g,gi)=>{ g.es.forEach((e,ri)=>{ wfhRows.push([ri===0? gi+1:"", ri===0? fmtTglLap(g.date).split(", ")[1]:"", ri===0? "07.30\n13.30":"", ri===0? "12.00\n16.30":"", e.uraian||"-", jumlahLabel(e)]); }); });
+  wfhRows.push([], ...pengesahanRows());
+  const jk = d.jke;
+  const lampRows = [];
+  const lampHeader = [];
+  const lampTambah = b => { lampRows.push(b); };
+  const lampJudul = b => { lampHeader.push(lampRows.length); lampRows.push(b); };
+  lampTambah(["LAMPIRAN: RINGKASAN CAPAIAN KINERJA "+BULAN[d.m].toUpperCase()+" "+d.y]);
+  lampTambah(["Ringkasan pemantauan pribadi. Bukan bagian dari format resmi instansi."]);
+  lampTambah([]);
+  lampTambah(["A. Jam Kerja Efektif (JKE)"]);
+  lampJudul(["Uraian","Nilai"]);
+  lampTambah(["Hari kerja dihitung", jk.hariKerja+" hari"]);
+  lampTambah(["Target JKE", fmtDurasiPdf(jk.target)]);
+  lampTambah(["JKE terpenuhi (tanpa hitung ganda)", fmtDurasiPdf(jk.terpenuhi)+(jk.adaEstimasi?" (sebagian estimasi)":"")]);
+  lampTambah(["Persentase JKE", jk.persen+"%"]);
+  lampTambah(["Kekurangan JKE", fmtDurasiPdf(jk.kurang)]);
+  lampTambah(["Hari target terpenuhi / kurang / kosong", jk.hariOk+" / "+jk.hariKurang+" / "+jk.hariKosong]);
+  lampTambah(["Hari WFH / Dinas Luar", jk.hariWfh+" / "+jk.hariDinasLuar]);
+  lampTambah(["Dikerjakan di luar hari kerja", fmtDurasiPdf(jk.luarHariKerja)]);
+  lampTambah([]);
+  lampTambah(["B. Capaian per RHK"]);
+  lampJudul(["RHK","Nama","Kategori","Bulan ini","Kumulatif","Target","% target","Proyeksi akhir tahun"]);
+  d.perRhk.forEach(p=>{ lampTambah(["RHK "+p.r.id, p.r.name, p.kategori==="tambahan"?"Tambahan":"Utama", p.jumlah+" "+(p.r.satuan||"satuan"), p.kumulatif+" "+(p.r.satuan||"satuan"), p.target!=null? p.target:"-", p.pctTarget!=null? p.pctTarget+"%":"-", String(p.proyeksi)+(p.proyeksiStatus?" ("+p.proyeksiStatus+")":"")]); });
+  lampTambah([]);
+  lampTambah(["C. Pembagian jam per RHK (bulan ini)"]);
+  lampJudul(["RHK","Nama","Jam tercatat","% dari total"]);
+  const totMenit = d.perRhk.reduce((a,p)=>a+p.menit,0);
+  d.perRhk.filter(p=>p.menit>0).forEach(p=>{ lampTambah(["RHK "+p.r.id, p.r.name, fmtDurasiPdf(p.menit), (totMenit? Math.round(p.menit/totMenit*100):0)+"%"]); });
+  lampTambah([]);
+  lampTambah(["D. JKE per pekan"]);
+  lampJudul(["Pekan mulai","Target","Terpenuhi","%"]);
+  jk.pekan.forEach(w=>{ lampTambah([fmtTglLap(w.mulai).split(", ")[1], fmtDurasiPdf(w.target), fmtDurasiPdf(w.terpenuhi), w.persen+"%"]); });
+  lampTambah([]);
+  lampTambah(["Proyeksi memakai rata-rata capaian per bulan pencatatan dikali 12. Ini perkiraan, bukan jaminan."]);
+  return { title: "Laporan Kinerja "+BULAN[d.m]+" "+d.y+" - "+nama,
+    tabs: [
+      { name:"LKH", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12] },
+      { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10] },
+      { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader },
+    ] };
 }
 function namaBerkasLaporan(y, m, ext){ return "laporan-kinerja-"+y+"-"+String(m+1).padStart(2,"0")+"."+ext; }
-function buatLaporan(kind, bulanKey, tgl){
+async function buatLaporan(kind, bulanKey, tgl){
   const p = String(bulanKey||"").split("-"); const y=Number(p[0]), m=Number(p[1])-1;
   if (!y || m<0 || m>11){ toast("Bulan laporan belum dipilih."); return false; }
   const es = monthEntries(y, m);
   if (!es.length){ toast("Bulan "+BULAN[m]+" "+y+" belum ada entri - tidak ada yang dilaporkan."); return false; }
   const kotaInput = $("#lapKota"); const kota = (kotaInput ? kotaInput.value.trim() : "") || SETTINGS.kotaPengesahan || "Jambi";
   SETTINGS.kotaPengesahan = kota;
+  const logoInput = $("#lapLogo"); const logoUrl = (logoInput ? logoInput.value.trim() : "") || SETTINGS.logoInstansi || "";
+  SETTINGS.logoInstansi = logoUrl;
   const d = laporanData(y, m, tgl || dkey(TODAY));
-  if (kind==="pdf") download(new Blob([lapPdfString(d)], {type:"application/pdf"}), namaBerkasLaporan(y,m,"pdf"));
-  else download(new Blob(["﻿"+lapDocString(d)], {type:"application/msword"}), namaBerkasLaporan(y,m,"doc"));
-  const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const kunci = y+"-"+String(m+1).padStart(2,"0");
+  const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const idx = riw.findIndex(x=>x.bulan===kunci);
-  const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:kind };
-  if (idx>=0) riw[idx]=item; else riw.unshift(item);
-  SETTINGS.riwayatLaporan = riw.slice(0,12);
-  saveStore(); renderLaporanCard();
-  toast("Laporan "+BULAN[m]+" "+y+" dibuat - "+es.length+" entri");
-  return true;
+  if (kind==="pdf"){
+    let logo = null;
+    if (logoUrl){ logo = await ambilLogoJpeg(logoUrl); if (!logo) toast("Logo tidak bisa dimuat - laporan dibuat tanpa logo"); }
+    download(new Blob([lapPdfString(d, logo)], {type:"application/pdf"}), namaBerkasLaporan(y,m,"pdf"));
+    const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:"pdf" };
+    if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
+    SETTINGS.riwayatLaporan = riw.slice(0,12);
+    saveStore(); renderLaporanCard();
+    toast("Laporan "+BULAN[m]+" "+y+" dibuat - "+es.length+" entri");
+    return true;
+  }
+  if (kind==="sheet"){
+    try{
+      toast("Membuat Sheet laporan...");
+      const r = await gasCall({action:"buatLaporanSheet", sheet:laporanSheetData(d)}, 120000);
+      const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:"sheet", sheetUrl:r.url||"" };
+      if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
+      SETTINGS.riwayatLaporan = riw.slice(0,12);
+      saveStore(); renderLaporanCard();
+      toast("Sheet laporan dibuat - buka lewat riwayat laporan di bawah");
+      return true;
+    }catch(err){
+      toast("Sheet gagal dibuat: "+((err && err.message)||err));
+      return false;
+    }
+  }
+  return false;
 }
 let lapBulanSel = "";
 function renderLaporanCard(){
@@ -3729,17 +4101,24 @@ function renderLaporanCard(){
   const bulanSet = [...new Set(ENTRIES.map(e=>e.date.slice(0,7)))].sort().reverse();
   if (!bulanSet.includes(lapBulanSel)) lapBulanSel = bulanSet.includes("2026-11") ? "2026-11" : (bulanSet[0] || "");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
-  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF 4 bagian: Sampul, LKH, Rekap WFH (masing-masing berpengesahan), Lampiran ringkasan. Kolom TTD berupa kotak anchor QR-Code untuk mesin TTD digital (mis. SRIKANDI) - gambar TTD tidak dimasukkan ke PDF.</p>'
+  const sheetBisa = String(gasUrlVal()||"").indexOf("workers.dev")>=0;
+  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet yang sama untuk diedit/dicetak. Kolom TTD berupa kotak anchor QR-Code untuk mesin TTD digital (mis. SRIKANDI) - gambar TTD tidak dimasukkan ke PDF; tempel manual pada Sheet.</p>'
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
+    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada.</p></div>'
     + '<p class="small" style="color:var(--amber);margin:10px 0 0">Lengkapi dulu entri bulan ini yang terlewat lewat tab Belum dicatat dan Riwayat - setelah laporan dibuat, revisi berarti membuat ulang laporannya.</p>'
-    + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button><button class="btn ghost" id="lapDocBtn" style="flex:1;min-height:46px">Buat laporan DOC</button></div>'
-    + '<p class="small muted" style="margin:8px 0 0">DOC untuk TTD gambar manual: buka di Word, lalu tempel gambar tanda tangan pada kotak QR-Code.</p>'
-    + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
+    + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button>'
+    + (sheetBisa
+        ? '<button class="btn ghost" id="lapSheetBtn" style="flex:1;min-height:46px">Buat laporan Sheet</button>'
+        : '<button class="btn ghost" id="lapSheetBtn" style="flex:1;min-height:46px" disabled>Sheet (butuh backend Worker)</button>')
+    + '</div>'
+    + (sheetBisa ? "" : '<p class="small muted" style="margin:8px 0 0">Sheet dibuat oleh backend Worker di Drive Anda — saat ini backend yang tersambung bukan Worker, jadi tombol Sheet nonaktif.</p>')
+    + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+(rr.sheetUrl? ' · <a href="'+esc(rr.sheetUrl)+'" target="_blank" rel="noopener">Buka Sheet</a>':"")+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
   $("#lapBulan").addEventListener("change", ()=>{ lapBulanSel=$("#lapBulan").value; });
   $("#lapPdfBtn").addEventListener("click", ()=>buatLaporan("pdf", $("#lapBulan").value, $("#lapTgl").value));
-  $("#lapDocBtn").addEventListener("click", ()=>buatLaporan("doc", $("#lapBulan").value, $("#lapTgl").value));
+  const sb = $("#lapSheetBtn");
+  if (sb && sheetBisa) sb.addEventListener("click", ()=>buatLaporan("sheet", $("#lapBulan").value, $("#lapTgl").value));
   $$("#laporanCard [data-lapulang]").forEach(b=>b.addEventListener("click", ()=>{ const rr=riw[Number(b.dataset.lapulang)]; if(rr) buatLaporan("pdf", rr.bulan, rr.tgl); }));
 }
 /* ZIP sederhana (metode store + CRC32) */
@@ -4094,7 +4473,7 @@ function profilToGas(){
 }
 function rhkToGas(r){
   return { id:r.id, name:r.name, aksi:r.aksi||[], kw:r.kw||[], satuan:r.satuan||"", aturan:r.aturan||"",
-    durasiStd:r.durasiStd||0, akses:r.akses||"link",
+    durasiStd:r.durasiStd||0, akses:r.akses||"link", kategori:r.kategori||"utama", output:r.output||"",
     targetKuantitas:(r.targetKuantitas!=null ? r.targetKuantitas : null), targetWaktu:r.targetWaktu||"", aktif:true };
 }
 function mergePulledEntries(list){
@@ -4626,7 +5005,7 @@ async function syncNow(opts){
     if (pull.profil && Object.keys(pull.profil).length) PROFILE = lengkapiProfil(gabungProfilLokal(pull.profil));
     if (Array.isArray(pull.rhks) && pull.rhks.length){
       pull.rhks.forEach(sr=>{
-        const mapped = { id:sr.id, name:sr.name||"", aksi:sr.aksi||[], kw:sr.kw||[], satuan:sr.satuan||"", aturan:sr.aturan||"", durasiStd:sr.durasiStd||0, akses:sr.akses||"link", targetKuantitas:(sr.targetKuantitas!=null ? sr.targetKuantitas : null), targetWaktu:sr.targetWaktu||"" };
+        const mapped = { id:sr.id, name:sr.name||"", aksi:sr.aksi||[], kw:sr.kw||[], satuan:sr.satuan||"", aturan:sr.aturan||"", durasiStd:sr.durasiStd||0, akses:sr.akses||"link", kategori:sr.kategori||"utama", output:sr.output||"", targetKuantitas:(sr.targetKuantitas!=null ? sr.targetKuantitas : null), targetWaktu:sr.targetWaktu||"" };
         const lr = RHKS.find(x=>x.id===sr.id);
         if (lr) Object.assign(lr, mapped); else RHKS.push(mapped);
       });
