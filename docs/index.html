@@ -1018,7 +1018,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1173,7 +1173,7 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
   /* Migrasi logo (2026-12-01): tautan lama yang belum punya stempel diberi
      stempel sekarang, supaya bisa didorong ke server pada sinkron berikut. */
   if (SETTINGS.logoInstansi && !SETTINGS.logoDiubahPada) SETTINGS.logoDiubahPada = Date.now();
@@ -1209,7 +1209,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -1421,7 +1421,7 @@ function renderCdPanel(){
    jadwal, dan rekap terbuka; grafik mingguan & penjelasan panjang terlipat.
    Di Pengaturan semua kartu juga akordion: Koneksi (setKoneksi) terbuka
    bawaan karena paling sering dibutuhkan; kartu lain terlipat bawaan. */
-const ACC_DEFAULTS = { todayEntries:true, dayEntries:true, rekap:true, jadwal:true, week:false, tentang:false, setKoneksi:true, setJadwal:false, setRhkMeta:false, setAiDiag:false, setBiaya:true, setDrive:false, setEviden:false, setData:false, entriEdit:false, entriFolder:false, arsipAkses:false };
+const ACC_DEFAULTS = { todayEntries:true, dayEntries:true, rekap:true, jadwal:true, week:false, tentang:false, setKoneksi:true, setJadwal:false, setRhkMeta:false, setAiDiag:false, setBiaya:true, setDrive:false, setEviden:false, setData:false, entriEdit:false, entriFolder:false, arsipAkses:false, lapTemplate:false };
 function accOpen(key){
   const v = UI_STATE.acc[key];
   return v===undefined ? ACC_DEFAULTS[key]!==false : !!v;
@@ -4022,7 +4022,7 @@ async function ambilLogoJpeg(url){
     return { b64, w, h };
   }catch(_){ return null; }
 }
-/* Data Sheet laporan: baris-baris siap tulis (tab Sampul, LKH/LKB, WFH,
+/* Data Sheet laporan: baris-baris siap tulis (tab Sampul, LKH-LKB, WFH,
    Lampiran). Sampul mengikuti format sheet Ardian (tanpa logo).
    Worker hanya menulisnya — semua hitungan sudah di sini. */
 function laporanSheetData(d){
@@ -4136,7 +4136,7 @@ function laporanSheetData(d){
   return { title: "Laporan Kinerja "+BULAN[d.m]+" "+d.y+" - "+nama,
     tabs: [
       { name:"Sampul", rows:sampulRows, widths:[150,170,30,30,20,420], headerRows:[], boldRows:[1,2,3,49,50] },
-      { name:"LKH/LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
+      { name:"LKH-LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
       { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10], boldRows:[] },
       { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader, boldRows:[] },
     ] };
@@ -4206,7 +4206,7 @@ async function buatSheetApp(d){
   let created = await res.json().catch(()=>null);
   if (!res.ok || !created || !created.id) throw new Error("Google Drive: "+((created&&created.error&&created.error.message)||("HTTP "+res.status)));
   const sid = created.id;
-  /* 2. Tambah tab sesuai payload (Sampul, LKH/LKB, WFH, Lampiran),
+  /* 2. Tambah tab sesuai payload (Sampul, LKH-LKB, WFH, Lampiran),
      hapus Sheet1 bawaan. */
   const batch = await sheetsApi(tok, sid+":batchUpdate", { requests: [
     ...payload.tabs.map(t=>({ addSheet:{ properties:{ title:t.name } } })),
@@ -4215,7 +4215,7 @@ async function buatSheetApp(d){
   const sheetIds = {};
   (batch.replies||[]).forEach(r=>{ const p = r.addSheet && r.addSheet.properties; if (p) sheetIds[p.title] = p.sheetId; });
   /* 3. Tulis nilai tiap tab (RAW supaya teks apa adanya, bukan rumus).
-     Nama tab dikutip supaya nama berkarakter khusus (mis. "LKH/LKB")
+     Nama tab dikutip supaya nama berkarakter khusus (mis. "LKH-LKB")
      tetap terbaca sebagai satu rentang. */
   await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data: payload.tabs.map(t=>({ range: "'"+t.name.replace(/'/g,"''")+"'!A1", values: t.rows.map(r=>r.map(v=>v==null?"":v)) })) });
   /* 4. Format: baris header tebal + abu-abu, baris judul sampul tebal saja,
@@ -4236,6 +4236,338 @@ async function buatSheetApp(d){
   if (fmtReq.length) await sheetsApi(tok, sid+":batchUpdate", { requests: fmtReq });
   return { id: sid, url: "https://docs.google.com/spreadsheets/d/"+sid+"/edit" };
 }
+/* ---- Template laporan (Sheet ber-placeholder) ---------------------------
+   Workbook master di Drive Ardian (4 tab: Sampul, LKH-LKB, WFH, Lampiran).
+   Sel berisi penanda {{NAMA}} diganti data laporan; satu "baris contoh"
+   per tabel disalin sebanyak data, lalu diisi per kolom sesuai posisi
+   penanda — jadi kolom boleh dipindah/ditambah tanpa ubah kode. Bila
+   template tidak diatur atau gagal dibaca, buatLaporan memakai jalur
+   bawaan (lapPdfString / buatSheetApp). ID template disimpan di perangkat
+   ini saja (seperti driveFolderId), tidak tersinkron ke server.
+   Catatan: penanda ditulis lewat kode karakter (bukan literal "{{") agar
+   fungsi-fungsi di sini tetap bisa diekstrak harness. */
+const PH_BUKA = String.fromCharCode(123,123);
+const PH_TUTUP = String.fromCharCode(125,125);
+const TEMPLATE_TETAP = ["NAMA","NIP","NIP_POLOS","LABEL_NIP","PANGKAT","JABATAN","UNIT_KERJA","UNIT_ORGANISASI","BULAN_TAHUN","BULAN","KOTA_TANGGAL","ATASAN","NIP_ATASAN","JKE_HARI_KERJA","JKE_TARGET","JKE_TERPPENUHI","JKE_PERSEN","JKE_KURANG","JKE_HARI_OK","JKE_HARI_KURANG","JKE_HARI_KOSONG","JKE_HARI_WFH","JKE_HARI_DINAS","JKE_LUAR_HARI_KERJA"];
+const TEMPLATE_BARIS = {
+  "LKH-LKB": [{ kunci:"URAIAN", jenis:"lkh", kosong:"Tidak ada entri pada bulan ini." }],
+  "WFH": [{ kunci:"URAIAN", jenis:"wfh", kosong:"Tidak ada pelaksanaan WFH pada bulan ini." }],
+  "Lampiran": [
+    { kunci:"BULAN_INI", jenis:"lampB", kosong:"Belum ada RHK yang dikonfigurasi." },
+    { kunci:"PCT_JAM", jenis:"lampC", kosong:"Belum ada jam tercatat bulan ini." },
+    { kunci:"PEKAN_MULAI", jenis:"lampD", kosong:"Tidak ada pekan pada bulan ini." },
+  ],
+};
+function phTanda(kunci){ return PH_BUKA + kunci + PH_TUTUP; }
+function phKunciValid(k){ return typeof k==="string" && /^[A-Z_]+$/.test(k); }
+function gantiPlaceholder(teks, peta, takDikenal){
+  let out = "", s = String(teks), i = 0;
+  while (true){
+    const a = s.indexOf(PH_BUKA, i);
+    if (a<0){ out += s.slice(i); break; }
+    const b = s.indexOf(PH_TUTUP, a+2);
+    if (b<0){ out += s.slice(i); break; }
+    const k = s.slice(a+2, b);
+    out += s.slice(i, a);
+    if (phKunciValid(k) && Object.prototype.hasOwnProperty.call(peta, k)) out += String(peta[k]);
+    else {
+      if (phKunciValid(k) && takDikenal && takDikenal.indexOf(k)<0) takDikenal.push(k);
+      out += s.slice(a, b+2);
+    }
+    i = b+2;
+  }
+  return out;
+}
+/* Tab LKH boleh bernama "LKH-LKB" atau "LKH" (keduanya diterima). */
+function specBarisUntukTab(nama){
+  if (TEMPLATE_BARIS[nama]) return TEMPLATE_BARIS[nama];
+  if (nama==="LKH") return TEMPLATE_BARIS["LKH-LKB"];
+  return [];
+}
+function cariBarisContoh(rows, kunci){
+  const tanda = phTanda(kunci);
+  for (let i=0;i<(rows||[]).length;i++){
+    const r = rows[i]||[];
+    for (let c=0;c<r.length;c++) if (typeof r[c]==="string" && r[c].indexOf(tanda)>=0) return i;
+  }
+  return -1;
+}
+function petaKolomBaris(baris){
+  const peta = {};
+  (baris||[]).forEach((v,c)=>{
+    if (typeof v!=="string") return;
+    let i = 0;
+    while (true){
+      const a = v.indexOf(PH_BUKA, i);
+      if (a<0) break;
+      const b = v.indexOf(PH_TUTUP, a+2);
+      if (b<0) break;
+      const k = v.slice(a+2, b);
+      if (phKunciValid(k) && !(k in peta)) peta[k] = c;
+      i = b+2;
+    }
+  });
+  return peta;
+}
+function isiBarisContoh(barisContoh, peta, takDikenal){
+  return (barisContoh||[]).map(v=>{
+    if (typeof v!=="string") return v;
+    /* Sel yang seluruhnya satu placeholder bernilai angka (mis. NO, TARGET)
+       dipertahankan sebagai angka — sel campuran tetap diganti sebagai teks. */
+    if (v.slice(0,2)===PH_BUKA && v.indexOf(PH_TUTUP,2)===v.length-2 && v.indexOf(PH_BUKA,2)<0){
+      const k = v.slice(2,-2);
+      if (phKunciValid(k) && Object.prototype.hasOwnProperty.call(peta,k) && typeof peta[k]==="number") return peta[k];
+    }
+    return gantiPlaceholder(v, peta, takDikenal);
+  });
+}
+function petaPlaceholderTetap(d){
+  const nipP = String(PROFILE.nip||"").replace(/\D/g,"");
+  const jk = d.jke;
+  return {
+    NAMA: PROFILE.nama||"-",
+    NIP: nipSpasi(PROFILE.nip),
+    NIP_POLOS: nipP,
+    LABEL_NIP: PROFILE.labelNip||"NIPPPK",
+    PANGKAT: PROFILE.pangkat||"-",
+    JABATAN: PROFILE.jabatan||"-",
+    UNIT_KERJA: PROFILE.unit||"-",
+    UNIT_ORGANISASI: PROFILE.unitOrganisasi||"-",
+    BULAN_TAHUN: BULAN[d.m]+" "+d.y,
+    BULAN: BULAN[d.m],
+    KOTA_TANGGAL: (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : ""),
+    ATASAN: PROFILE.atasan||"-",
+    NIP_ATASAN: PROFILE.nipAtasan ? nipSpasi(PROFILE.nipAtasan) : "-",
+    JKE_HARI_KERJA: String(jk.hariKerja),
+    JKE_TARGET: fmtDurasiPdf(jk.target),
+    JKE_TERPPENUHI: fmtDurasiPdf(jk.terpenuhi)+(jk.adaEstimasi?" (sebagian estimasi)":""),
+    JKE_PERSEN: jk.persen+"%",
+    JKE_KURANG: fmtDurasiPdf(jk.kurang),
+    JKE_HARI_OK: String(jk.hariOk),
+    JKE_HARI_KURANG: String(jk.hariKurang),
+    JKE_HARI_KOSONG: String(jk.hariKosong),
+    JKE_HARI_WFH: String(jk.hariWfh),
+    JKE_HARI_DINAS: String(jk.hariDinasLuar),
+    JKE_LUAR_HARI_KERJA: fmtDurasiPdf(jk.luarHariKerja),
+  };
+}
+function barisTemplateData(jenis, d){
+  if (jenis==="lkh"){
+    return d.es.map((e,i)=>{
+      const r = e.rhk ? RHKS.find(x=>x.id===e.rhk) : null;
+      const kat = (r && r.kategori==="tambahan") ? "Tambahan" : "Utama";
+      return { NO:i+1, TANGGAL:fmtTglLap(e.date), URAIAN:e.uraian||"-", OUTPUT:r? (r.output||"") : "", VOLUME:jumlahLabel(e), KET:kat+(e.mode==="WFH"?" (WFH)":""), __tanggal:e.date, __wfh:e.mode==="WFH" };
+    });
+  }
+  if (jenis==="wfh"){
+    const out = [];
+    d.wfhHari.forEach((g,gi)=>{ g.es.forEach((e,ri)=>{ out.push({ NO:ri===0? gi+1 : "", TANGGAL:ri===0? fmtTglLap(g.date).split(", ")[1] : "", JAM_MASUK:ri===0? "07.30\n13.30" : "", JAM_PULANG:ri===0? "12.00\n16.30" : "", URAIAN:e.uraian||"-", VOLUME:jumlahLabel(e) }); }); });
+    return out;
+  }
+  if (jenis==="lampB"){
+    return d.perRhk.map(p=>({ RHK:"RHK "+p.r.id, NAMA_RHK:p.r.name, KATEGORI:p.kategori==="tambahan"?"Tambahan":"Utama", BULAN_INI:p.jumlah+" "+(p.r.satuan||"satuan"), KUMULATIF:p.kumulatif+" "+(p.r.satuan||"satuan"), TARGET:p.target!=null? p.target : "-", PCT_TARGET:p.pctTarget!=null? p.pctTarget+"%" : "-", PROYEKSI:String(p.proyeksi)+(p.proyeksiStatus?" ("+p.proyeksiStatus+")":"") }));
+  }
+  if (jenis==="lampC"){
+    const tot = d.perRhk.reduce((a,p)=>a+p.menit,0);
+    return d.perRhk.filter(p=>p.menit>0).map(p=>({ RHK:"RHK "+p.r.id, NAMA_RHK:p.r.name, JAM:fmtDurasiPdf(p.menit), PCT_JAM:(tot? Math.round(p.menit/tot*100):0)+"%" }));
+  }
+  if (jenis==="lampD"){
+    return d.jke.pekan.map(w=>({ PEKAN_MULAI:fmtTglLap(w.mulai).split(", ")[1], PEKAN_TARGET:fmtDurasiPdf(w.target), PEKAN_TERPPENUHI:fmtDurasiPdf(w.terpenuhi), PEKAN_PERSEN:w.persen+"%" }));
+  }
+  return [];
+}
+function kolomHuruf(c){ let s=""; c++; while(c>0){ const m=(c-1)%26; s=String.fromCharCode(65+m)+s; c=Math.floor((c-1)/26); } return s; }
+function rentangSel(namaTab, baris0, kol){ return "'"+namaTab.replace(/'/g,"''")+"'!"+kolomHuruf(kol)+(baris0+1); }
+/* Rencana pengisian template — FUNGSI MURNI (tanpa fetch/DOM) agar bisa
+   diuji harness. Operasi berkunci NAMA TAB karena salinan template punya
+   sheetId baru. Koordinat sudah final (setelah semua penyisipan): sisip
+   diterapkan menurun dari baris contoh paling bawah, jadi indeks aslinya
+   tetap berlaku saat penyisipan; salin/gabung/warna memakai koordinat
+   akhir. Hanya sel yang berubah yang ditulis — sel lain (termasuk rumus
+   di template) dibiarkan apa adanya. */
+function rencanaTemplate(tpl, d){
+  const petaTetap = petaPlaceholderTetap(d);
+  const takDikenal = [];
+  const tulis = [], sisip = [], salin = [], gabung = [], warna = [];
+  let barisDikenali = 0;
+  (tpl.tabs||[]).forEach(tab=>{
+    const rows = (tab.rows||[]).map(r=>Array.isArray(r)? r.slice() : []);
+    const specs = specBarisUntukTab(tab.name);
+    const bagian = [];
+    specs.forEach(sp=>{
+      const r = cariBarisContoh(rows, sp.kunci);
+      if (r<0) return;
+      barisDikenali++;
+      bagian.push({ sp, row:r, cols:petaKolomBaris(rows[r]), items:barisTemplateData(sp.jenis, d) });
+    });
+    bagian.sort((a,b)=>a.row-b.row);
+    const offset = (barisAsli)=>{ let o=0; bagian.forEach(b=>{ if (b.row<barisAsli && b.items.length>1) o += b.items.length-1; }); return o; };
+    const akhir = (barisAsli)=> barisAsli + offset(barisAsli);
+    const tulisSel = (barisAkhir, kol, nilai)=>{ tulis.push({ tab:tab.name, range:rentangSel(tab.name, barisAkhir, kol), values:[[nilai]] }); };
+    const atas = bagian.slice().sort((a,b)=>b.row-a.row);
+    atas.forEach(b=>{ if (b.items.length>1){ sisip.push({ tab:tab.name, row:b.row, count:b.items.length-1 }); salin.push({ tab:tab.name, dari:akhir(b.row), ke:akhir(b.row)+1, jumlah:b.items.length-1 }); } });
+    bagian.forEach(b=>{
+      if (b.sp.jenis!=="lkh") return;
+      const kolTgl = b.cols["TANGGAL"];
+      if (kolTgl==null) return;
+      let awal = 0;
+      for (let k=1;k<=b.items.length;k++){
+        const sama = k<b.items.length && b.items[k].__tanggal===b.items[awal].__tanggal;
+        if (!sama){ if (k-1>awal) gabung.push({ tab:tab.name, kolom:kolTgl, dari:akhir(b.row)+awal, sampai:akhir(b.row)+k-1 }); awal = k; }
+      }
+    });
+    bagian.forEach(b=>{
+      const contoh = rows[b.row]||[];
+      const lebar = contoh.length;
+      if (!b.items.length){
+        if (contoh[0]!==b.sp.kosong) tulisSel(akhir(b.row), 0, b.sp.kosong);
+        for (let c=1;c<lebar;c++) if (contoh[c]!=="" && contoh[c]!=null) tulisSel(akhir(b.row), c, "");
+        return;
+      }
+      b.items.forEach((it,k)=>{
+        const peta = Object.assign({}, petaTetap, it);
+        if (b.sp.jenis==="lkh" && k>0 && it.__tanggal===b.items[k-1].__tanggal) peta["TANGGAL"] = "";
+        const terisi = isiBarisContoh(contoh, peta, takDikenal);
+        terisi.forEach((v,c)=>{ if (v!==contoh[c]) tulisSel(akhir(b.row)+k, c, v); });
+        if (b.sp.jenis==="lkh" && it.__wfh) warna.push({ tab:tab.name, baris:akhir(b.row)+k, kolomAwal:0, kolomAkhir:Math.max(1,lebar) });
+      });
+    });
+    const barisContoh = {};
+    bagian.forEach(b=>{ barisContoh[b.row] = true; });
+    rows.forEach((row,ri)=>{
+      if (barisContoh[ri]) return;
+      row.forEach((v,c)=>{
+        if (typeof v!=="string" || v.indexOf(PH_BUKA)<0) return;
+        const nv = gantiPlaceholder(v, petaTetap, takDikenal);
+        if (nv!==v) tulisSel(akhir(ri), c, nv);
+      });
+    });
+  });
+  return { tulis, sisip, salin, gabung, warna, takDikenal, dikenali:{ tetap:Object.keys(petaTetap).length, baris:barisDikenali } };
+}
+function nilaiTemplate(tpl){
+  const kurang = [];
+  const ada = {};
+  (tpl.tabs||[]).forEach(t=>{ ada[t.name] = true; });
+  ["Sampul","WFH","Lampiran"].forEach(n=>{ if (!ada[n]) kurang.push("Tab \""+n+"\" tidak ditemukan"); });
+  if (!ada["LKH-LKB"] && !ada["LKH"]) kurang.push("Tab \"LKH-LKB\" tidak ditemukan");
+  const cekBaris = (tab, kunci, apa)=>{
+    const t = (tpl.tabs||[]).find(x=>x.name===tab);
+    if (!t) return;
+    if (cariBarisContoh(t.rows||[], kunci)<0) kurang.push(apa);
+  };
+  cekBaris(ada["LKH-LKB"] ? "LKH-LKB" : "LKH","URAIAN","LKH-LKB: baris contoh tabel tidak ditemukan (perlu sel "+phTanda("URAIAN")+")");
+  cekBaris("WFH","URAIAN","WFH: baris contoh tabel tidak ditemukan (perlu sel "+phTanda("URAIAN")+")");
+  cekBaris("Lampiran","BULAN_INI","Lampiran: baris contoh bagian B tidak ditemukan (perlu sel "+phTanda("BULAN_INI")+")");
+  cekBaris("Lampiran","PCT_JAM","Lampiran: baris contoh bagian C tidak ditemukan (perlu sel "+phTanda("PCT_JAM")+")");
+  cekBaris("Lampiran","PEKAN_MULAI","Lampiran: baris contoh bagian D tidak ditemukan (perlu sel "+phTanda("PEKAN_MULAI")+")");
+  const dikenal = {};
+  (tpl.tabs||[]).forEach(t=>{ (t.rows||[]).forEach(r=>{ const pk = petaKolomBaris(r); Object.keys(pk).forEach(k=>{ if (TEMPLATE_TETAP.indexOf(k)>=0) dikenal[k] = true; }); }); });
+  let baris = 0;
+  Object.keys(TEMPLATE_BARIS).forEach(tab=>{ TEMPLATE_BARIS[tab].forEach(sp=>{ const t = (tpl.tabs||[]).find(x=>x.name===tab); if (t && cariBarisContoh(t.rows||[], sp.kunci)>=0) baris++; }); });
+  return { ok:kurang.length===0, kurang, tetapDikenali:Object.keys(dikenal).length, barisDikenali:baris, tabDitemukan:(tpl.tabs||[]).length };
+}
+function parseTemplateSheetId(v){
+  const s = String(v||"").trim();
+  if (!s) return "";
+  let mulai = -1;
+  const p1 = s.indexOf("/d/");
+  if (p1>=0) mulai = p1+3;
+  else { const p2 = s.indexOf("id="); if (p2>=0) mulai = p2+3; }
+  if (mulai>=0){
+    let akhir = mulai;
+    while (akhir<s.length && /[A-Za-z0-9_-]/.test(s[akhir])) akhir++;
+    const id = s.slice(mulai, akhir);
+    return id.length>=10 ? id : "";
+  }
+  if (s.length>=15){
+    let ok = true;
+    for (let i=0;i<s.length;i++) if (!/[A-Za-z0-9_-]/.test(s[i])){ ok = false; break; }
+    if (ok) return s;
+  }
+  return "";
+}
+async function sheetsGet(tok, path){
+  const res = await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+path, { headers:{ Authorization:"Bearer "+tok } });
+  const data = await res.json().catch(()=>null);
+  if (!res.ok){
+    if (res.status===401 || res.status===403){ sheetsToken = ""; sheetsTokenExp = 0; }
+    throw new Error("Google Sheets: "+((data&&data.error&&data.error.message)||("HTTP "+res.status)));
+  }
+  return data;
+}
+async function bacaTemplate(tok, id){
+  const meta = await sheetsGet(tok, id+"?fields=properties.title,sheets.properties.title");
+  const tabs = (meta.sheets||[]).map(s=>s.properties && s.properties.title).filter(Boolean);
+  if (!tabs.length) throw new Error("Template tidak berisi tab apa pun.");
+  const ranges = tabs.map(t=>"'"+t.replace(/'/g,"''")+"'!A1:Z1000");
+  const vals = await sheetsGet(tok, id+"/values:batchGet?ranges="+ranges.map(encodeURIComponent).join("&ranges="));
+  const data = { judul:(meta.properties && meta.properties.title) || "", tabs:[] };
+  (vals.valueRanges||[]).forEach((vr,i)=>{ data.tabs.push({ name:tabs[i], rows:(vr.values||[]).map(r=>r.slice()) }); });
+  return data;
+}
+async function driveExportPdf(tok, id){
+  const res = await fetch("https://www.googleapis.com/drive/v3/files/"+id+"/export?mimeType=application/pdf", { headers:{ Authorization:"Bearer "+tok } });
+  if (!res.ok){
+    let m = "HTTP "+res.status;
+    try{ const j = await res.json(); m = (j && j.error && j.error.message) || m; }catch(e){}
+    throw new Error("Ekspor PDF: "+m);
+  }
+  return await res.blob();
+}
+async function terapkanRencana(tok, sid, sheetIds, rencana){
+  if (rencana.sisip.length){
+    await sheetsApi(tok, sid+":batchUpdate", { requests:rencana.sisip.map(s=>({ insertDimension:{ range:{ sheetId:sheetIds[s.tab], dimension:"ROWS", startIndex:s.row+1, endIndex:s.row+1+s.count }, inheritFromBefore:true } })) });
+  }
+  if (rencana.salin.length){
+    await sheetsApi(tok, sid+":batchUpdate", { requests:rencana.salin.map(s=>({ copyPaste:{ source:{ sheetId:sheetIds[s.tab], startRowIndex:s.dari, endRowIndex:s.dari+1 }, destination:{ sheetId:sheetIds[s.tab], startRowIndex:s.ke, endRowIndex:s.ke+s.jumlah }, pasteType:"PASTE_NORMAL", pasteOrientation:"NORMAL" } })) });
+  }
+  if (rencana.tulis.length){
+    await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data:rencana.tulis.map(t=>({ range:t.range, values:t.values })) });
+  }
+  const fmt = [];
+  rencana.gabung.forEach(g=>{ const id = sheetIds[g.tab]; if (id==null) return; fmt.push({ mergeCells:{ range:{ sheetId:id, startRowIndex:g.dari, endRowIndex:g.sampai+1, startColumnIndex:g.kolom, endColumnIndex:g.kolom+1 }, mergeType:"MERGE_ALL" } }); });
+  rencana.warna.forEach(w=>{ const id = sheetIds[w.tab]; if (id==null) return; fmt.push({ repeatCell:{ range:{ sheetId:id, startRowIndex:w.baris, endRowIndex:w.baris+1, startColumnIndex:w.kolomAwal, endColumnIndex:w.kolomAkhir }, cell:{ userEnteredFormat:{ backgroundColor:{ red:0.86, green:0.9, blue:0.97 } } }, fields:"userEnteredFormat(backgroundColor)" } }); });
+  if (fmt.length) await sheetsApi(tok, sid+":batchUpdate", { requests:fmt });
+}
+async function buatLaporanTemplate(kind, d){
+  const tok = await sheetsEnsureToken();
+  const id = parseTemplateSheetId(SETTINGS.templateLaporanId||"");
+  if (!id) throw new Error("Template laporan belum diatur.");
+  const tpl = await bacaTemplate(tok, id);
+  const rencana = rencanaTemplate(tpl, d);
+  if (rencana.takDikenal.length) toast("Template mengandung placeholder yang belum dikenal: "+rencana.takDikenal.join(", ")+" - dibiarkan apa adanya.");
+  const folderId = driveFolderVal();
+  let res = await fetch("https://www.googleapis.com/drive/v3/files/"+id+"/copy?fields=id,name", {
+    method:"POST", headers:{ Authorization:"Bearer "+tok, "Content-Type":"application/json" },
+    body: JSON.stringify(Object.assign({ name:laporanSheetData(d).title }, folderId? { parents:[folderId] } : {}))
+  });
+  let salinan = await res.json().catch(()=>null);
+  if (!res.ok || !salinan || !salinan.id) throw new Error("Menyalin template gagal: "+((salinan&&salinan.error&&salinan.error.message)||("HTTP "+res.status)));
+  const sid = salinan.id;
+  const meta = await sheetsGet(tok, sid+"?fields=sheets.properties(sheetId,title)");
+  const sheetIds = {};
+  (meta.sheets||[]).forEach(s=>{ if (s.properties) sheetIds[s.properties.title] = s.properties.sheetId; });
+  await terapkanRencana(tok, sid, sheetIds, rencana);
+  const url = "https://docs.google.com/spreadsheets/d/"+sid+"/edit";
+  if (kind==="pdf"){
+    const blob = await driveExportPdf(tok, sid);
+    download(blob, namaBerkasLaporan(d.y, d.m, "pdf"));
+    return { jenis:"pdf", sheetUrl:url };
+  }
+  return { jenis:"sheet", sheetUrl:url };
+}
+function templateStatusHtml(){
+  const id = parseTemplateSheetId(SETTINGS.templateLaporanId||"");
+  if (!id) return "Format bawaan sedang dipakai.";
+  const judul = SETTINGS.templateLaporanJudul||"";
+  return "Template aktif" + (judul? ": "+esc(judul) : "") + " - <a href=\"https://docs.google.com/spreadsheets/d/"+esc(id)+"/edit\" target=\"_blank\" rel=\"noopener\">buka template</a>";
+}
+function tampilTemplateStatus(teks){
+  const st = $("#lapTemplateStatus");
+  if (st) st.innerHTML = teks;
+}
+
 async function buatLaporan(kind, bulanKey, tgl){
   const p = String(bulanKey||"").split("-"); const y=Number(p[0]), m=Number(p[1])-1;
   if (!y || m<0 || m>11){ toast("Bulan laporan belum dipilih."); return false; }
@@ -4249,6 +4581,22 @@ async function buatLaporan(kind, bulanKey, tgl){
   const kunci = y+"-"+String(m+1).padStart(2,"0");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const idx = riw.findIndex(x=>x.bulan===kunci);
+  /* Bila template laporan diatur, kedua tombol (PDF & Sheet) lewat jalur
+     template; bila template gagal dipakai, jatuh ke jalur bawaan di bawah. */
+  if (parseTemplateSheetId(SETTINGS.templateLaporanId||"") && (kind==="pdf" || kind==="sheet")){
+    try{
+      toast("Membuat laporan dari template...");
+      const hasil = await buatLaporanTemplate(kind, d);
+      const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:hasil.jenis, sheetUrl:hasil.sheetUrl||"" };
+      if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
+      SETTINGS.riwayatLaporan = riw.slice(0,12);
+      saveStore(); renderLaporanCard();
+      toast(kind==="pdf" ? "Laporan "+BULAN[m]+" "+y+" dibuat dari template - "+es.length+" entri" : "Sheet laporan dibuat dari template - buka lewat riwayat laporan di bawah");
+      return true;
+    }catch(err){
+      toast("Template gagal dipakai ("+((err&&err.message)||err)+") - memakai format bawaan.");
+    }
+  }
   if (kind==="pdf"){
     let logo = null;
     if (logoUrl){ logo = await ambilLogoJpeg(logoUrl); if (!logo) toast("Logo tidak bisa dimuat - laporan dibuat tanpa logo"); }
@@ -4363,11 +4711,21 @@ function renderLaporanCard(){
   if (!bulanSet.includes(lapBulanSel)) lapBulanSel = bulanSet.includes("2026-11") ? "2026-11" : (bulanSet[0] || "");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const sheetBisa = String(gasUrlVal()||"").indexOf("workers.dev")>=0;
-  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet 4 tab (Sampul, LKH/LKB, WFH, Lampiran) untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
+  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet 4 tab (Sampul, LKH-LKB, WFH, Lampiran) untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
     + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa. Hanya tautannya yang disimpan (bukan berkasnya); tautan tersinkron ke database sehingga berlaku di semua perangkat.</p></div>'
+    + '<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">'
+    + accHead("lapTemplate", "Template laporan (opsional)")
+    + '<div class="accbody" data-accbody="lapTemplate" style="padding-top:8px">'
+    + '<p class="small muted" style="margin:0 0 8px">Bila template diatur, laporan PDF dan Sheet dibuat dari template Sheet Ardian \u2014 format bisa diubah dari Sheet tanpa ubah kode. Bila tidak diatur, dipakai format bawaan.</p>'
+    + '<div class="field"><label>Template Sheet laporan (tautan atau ID)</label><input id="lapTemplate" value="'+esc(SETTINGS.templateLaporanId||"")+'" placeholder="https://docs.google.com/spreadsheets/d/\u2026/edit atau ID-nya"/><p class="small muted" style="margin:4px 0 0">Disimpan di perangkat ini saja (tidak tersinkron ke perangkat lain).</p></div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="lapTemplatePakai" style="flex:1;min-height:44px">Periksa &amp; pakai template</button><button class="btn plain" id="lapTemplateHapus" style="min-height:44px">Hapus template</button></div>'
+    + '<p class="small" id="lapTemplateStatus" style="margin:8px 0 0">'+templateStatusHtml()+'</p>'
+    + '<p class="small muted" style="margin:8px 0 0">Contoh template: <a href="https://raw.githubusercontent.com/galyh-beep/progresio/main/templates/Template_Laporan_Kinerja.xlsx" target="_blank" rel="noopener">Unduh contoh template (.xlsx)</a> \u00b7 <a href="https://github.com/galyh-beep/progresio/blob/main/templates/Panduan_Template_Laporan.md" target="_blank" rel="noopener">Panduan template</a></p>'
+    + '<p class="small muted" style="margin:8px 0 0"><b>Cara pakai:</b> 1) Unduh contoh template, unggah ke Drive, buka dengan Sheets. 2) Ubah formatnya sesuka hati, jangan hapus baris contoh tabelnya. 3) Tempel tautan template di atas, ketuk \u201cPeriksa &amp; pakai template\u201d. 4) Buat laporan seperti biasa \u2014 PDF diekspor dari Sheet hasil.</p>'
+    + '</div></div>'
     + '<p class="small" style="color:var(--amber);margin:10px 0 0">Lengkapi dulu entri bulan ini yang terlewat lewat tab Belum dicatat dan Riwayat - setelah laporan dibuat, revisi berarti membuat ulang laporannya.</p>'
     + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button>'
     + (sheetBisa
@@ -4381,9 +4739,36 @@ function renderLaporanCard(){
   const li = $("#lapLogo");
   if (li) li.addEventListener("change", ()=>{ aturLogo(li.value); saveStore(); tampilStatusLogo(); });
   tampilStatusLogo();
+  const tpPakai = $("#lapTemplatePakai");
+  if (tpPakai) tpPakai.addEventListener("click", async ()=>{
+    const inp = $("#lapTemplate");
+    const id = parseTemplateSheetId(inp ? inp.value : "");
+    if (!id){ toast("Tempel tautan atau ID template Sheet dulu."); return; }
+    tpPakai.disabled = true;
+    try{
+      const tok = await sheetsEnsureToken();
+      const tpl = await bacaTemplate(tok, id);
+      const nilai = nilaiTemplate(tpl);
+      if (!nilai.ok){ tampilTemplateStatus("Belum valid \u2014 "+nilai.kurang.join("; ")); toast("Template belum valid: "+nilai.kurang[0]); return; }
+      SETTINGS.templateLaporanId = id;
+      SETTINGS.templateLaporanJudul = tpl.judul || "";
+      saveStore();
+      tampilTemplateStatus("Template aktif: "+esc(tpl.judul||"")+" \u2014 "+nilai.tabDitemukan+" tab, "+nilai.tetapDikenali+" placeholder tetap, "+nilai.barisDikenali+" baris contoh dikenali.");
+      toast("Template laporan dipakai \u2014 laporan berikutnya dibuat dari template ini");
+    }catch(err){ toast("Template gagal dibaca: "+((err&&err.message)||err)); }
+    finally{ tpPakai.disabled = false; }
+  });
+  const tpHapus = $("#lapTemplateHapus");
+  if (tpHapus) tpHapus.addEventListener("click", ()=>{
+    SETTINGS.templateLaporanId = ""; SETTINGS.templateLaporanJudul = ""; saveStore();
+    const inp = $("#lapTemplate"); if (inp) inp.value = "";
+    tampilTemplateStatus("Format bawaan sedang dipakai.");
+    toast("Template dihapus - laporan kembali memakai format bawaan");
+  });
   const sb = $("#lapSheetBtn");
   if (sb && sheetBisa) sb.addEventListener("click", ()=>buatLaporan("sheet", $("#lapBulan").value, $("#lapTgl").value));
   $$("#laporanCard [data-lapulang]").forEach(b=>b.addEventListener("click", ()=>{ const rr=riw[Number(b.dataset.lapulang)]; if(rr) buatLaporan("pdf", rr.bulan, rr.tgl); }));
+  applyAccordions();
 }
 /* ZIP sederhana (metode store + CRC32) */
 const CRC_TABLE = (()=>{ const t=[]; for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
