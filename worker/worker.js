@@ -2533,6 +2533,44 @@ async function simpanLogo_(env, l) {
   await tulisPengaturan_(env, 'LAPORAN_LOGO_PADA', String(padaBaru), 'Stempel perubahan logo laporan (last-write-wins)');
   return true;
 }
+/* Riwayat laporan tersimpan di Pengaturan_Sistem (JSON + stempel): digabung
+   per bulan — satu bulan satu butir, yang terbaru (dibuat) menang, tautan
+   Sheet dipertahankan bila butir terbaru tidak membawanya. Ditulis hanya
+   bila gabungan berubah, jadi dorongan dari perangkat yang tertinggal tidak
+   menggeser apa pun. */
+function gabungRiwayat_(lama, masuk) {
+  const peta = {};
+  (Array.isArray(lama) ? lama : []).forEach((r) => { if (r && r.bulan) peta[r.bulan] = Object.assign({}, r); });
+  (Array.isArray(masuk) ? masuk : []).forEach((r) => {
+    if (!r || !r.bulan) return;
+    const lamaR = peta[r.bulan];
+    if (!lamaR) { peta[r.bulan] = Object.assign({}, r); return; }
+    const baru = (Number(r.dibuat) || 0) >= (Number(lamaR.dibuat) || 0) ? Object.assign({}, r) : Object.assign({}, lamaR);
+    if (!baru.sheetUrl && lamaR.sheetUrl) baru.sheetUrl = lamaR.sheetUrl;
+    if (!baru.sheetUrl && r.sheetUrl) baru.sheetUrl = r.sheetUrl;
+    peta[r.bulan] = baru;
+  });
+  return Object.values(peta).sort((a, b) => (Number(b.dibuat) || 0) - (Number(a.dibuat) || 0)).slice(0, 12);
+}
+async function bacaRiwayat_(env) {
+  let items = [];
+  try { items = JSON.parse(String(await ambilPengaturan_(env, 'LAPORAN_RIWAYAT', '') || '[]') || '[]'); } catch (e) { items = []; }
+  if (!Array.isArray(items)) items = [];
+  const pada = Number(await ambilPengaturan_(env, 'LAPORAN_RIWAYAT_PADA', '') || 0) || 0;
+  return { items, pada };
+}
+async function simpanRiwayat_(env, r) {
+  if (!r || typeof r !== 'object') return false;
+  const masuk = Array.isArray(r.items) ? r.items : (Array.isArray(r) ? r : []);
+  if (!masuk.length) return false;
+  const lama = await bacaRiwayat_(env);
+  const gabung = gabungRiwayat_(lama.items, masuk);
+  if (JSON.stringify(gabung) === JSON.stringify(lama.items)) return false;
+  const padaBaru = gabung.reduce((a, x) => Math.max(a, Number(x.dibuat) || 0), 0);
+  await tulisPengaturan_(env, 'LAPORAN_RIWAYAT', JSON.stringify(gabung), 'Riwayat laporan bulanan (disinkron antar perangkat)');
+  await tulisPengaturan_(env, 'LAPORAN_RIWAYAT_PADA', String(padaBaru), 'Stempel riwayat laporan');
+  return true;
+}
 async function sinkronDorong_(env, body) {
   const ctx = await muatKonteksLog_(env);
   const hasilEntri = [];
@@ -2560,10 +2598,12 @@ async function sinkronDorong_(env, body) {
   try { jadwalDisimpan = await simpanJadwal_(env, body.jadwal); } catch (e) { /* jadwal gagal simpan tidak boleh menggagalkan sinkron */ }
   let logoDisimpan = false;
   try { logoDisimpan = await simpanLogo_(env, body.logo); } catch (e) { /* logo gagal simpan tidak boleh menggagalkan sinkron */ }
+  let riwayatDisimpan = false;
+  try { riwayatDisimpan = await simpanRiwayat_(env, body.riwayat); } catch (e) { /* riwayat gagal simpan tidak boleh menggagalkan sinkron */ }
   try {
     await sheetsValuesUpdate_(env, `${SHEET_DASH_}!B7`, [[stempel_()]]);
   } catch (e) { /* dashboard boleh belum ada */ }
-  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan }, logo: { disimpan: logoDisimpan },
+  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan }, logo: { disimpan: logoDisimpan }, riwayat: { disimpan: riwayatDisimpan },
     waktuServer: stempel_(),
     ringkasan: { diterima: daftar.length,
       berhasil: hasilEntri.filter((h) => h.status === 'tersimpan').length } };
@@ -2577,7 +2617,8 @@ async function sinkronTarik_(env, body) {
   ]);
   const jadwal = await bacaJadwal_(env);
   const logo = await bacaLogo_(env);
-  return { profil, rhks, entri, arsip, jadwal, logo, waktuServer: stempel_(),
+  const riwayat = await bacaRiwayat_(env);
+  return { profil, rhks, entri, arsip, jadwal, logo, riwayat, waktuServer: stempel_(),
     modelUrutan: urutanModel_(env, dariSheet) };
 }
 

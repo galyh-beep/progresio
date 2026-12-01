@@ -4303,6 +4303,38 @@ function terapkanLogoTarik(l){
   tampilStatusLogo();
   return true;
 }
+/* Riwayat laporan tersinkron antar perangkat (pola yang sama seperti logo,
+   tapi digabung per bulan, bukan last-write-wins mentah: satu bulan hanya
+   punya satu butir — yang terbaru (dibuat) menang, tautan Sheet
+   dipertahankan bila butir terbaru tidak membawanya). */
+function gabungRiwayat(lokal, masuk){
+  const peta = {};
+  (Array.isArray(lokal) ? lokal : []).forEach(r=>{ if (r && r.bulan) peta[r.bulan] = Object.assign({}, r); });
+  (Array.isArray(masuk) ? masuk : []).forEach(r=>{
+    if (!r || !r.bulan) return;
+    const lama = peta[r.bulan];
+    if (!lama){ peta[r.bulan] = Object.assign({}, r); return; }
+    const baru = (Number(r.dibuat)||0) >= (Number(lama.dibuat)||0) ? Object.assign({}, r) : Object.assign({}, lama);
+    if (!baru.sheetUrl && lama.sheetUrl) baru.sheetUrl = lama.sheetUrl;
+    if (!baru.sheetUrl && r.sheetUrl) baru.sheetUrl = r.sheetUrl;
+    peta[r.bulan] = baru;
+  });
+  return Object.values(peta).sort((a,b)=>(Number(b.dibuat)||0)-(Number(a.dibuat)||0)).slice(0,12);
+}
+function riwayatPayload(){
+  const items = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
+  return { items, pada: items.reduce((a,r)=>Math.max(a, Number(r.dibuat)||0), 0) };
+}
+function terapkanRiwayatTarik(r){
+  const items = Array.isArray(r) ? r : (r && Array.isArray(r.items) ? r.items : null);
+  if (!items) return false;
+  const gabung = gabungRiwayat(SETTINGS.riwayatLaporan, items);
+  if (JSON.stringify(gabung) === JSON.stringify(SETTINGS.riwayatLaporan||[])) return false;
+  SETTINGS.riwayatLaporan = gabung;
+  saveStore();
+  if (typeof renderLaporanCard === "function"){ try{ renderLaporanCard(); }catch(e){} }
+  return true;
+}
 /* Status logo di kartu Laporan: pratinjau kecil + tombol Hapus, hanya bila
    SETTINGS.logoInstansi terisi. Diperbarui di tempat (tanpa membangun ulang
    kartu) supaya ketukan tombol lain tidak terganggu. */
@@ -5226,7 +5258,7 @@ async function syncNow(opts){
   try{
     const valid = ENTRIES.filter(e=>jamValid(e.start, e.end).ok);
     rep.skipped = ENTRIES.length - valid.length;
-    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload(), logo: logoPayload() });
+    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload(), logo: logoPayload(), riwayat: riwayatPayload() });
     (pushRes.hasilEntri || []).forEach(hsl=>{
       const e = ENTRIES.find(x=>clientIdOf(x)===hsl.clientId);
       if (!e) return;
@@ -5257,6 +5289,9 @@ async function syncNow(opts){
     }
     /* Logo laporan dari server: diterapkan bila stempelnya lebih baru. */
     if (pull.logo) terapkanLogoTarik(pull.logo);
+    /* Riwayat laporan dari server: digabung per bulan (butir terbaru
+       menang, tautan Sheet dipertahankan). */
+    if (pull.riwayat) terapkanRiwayatTarik(pull.riwayat);
     /* Unggah eviden SETELAH tarik data: tarikan membawa ID folder Drive
        tiap entri (folderEvidenId) yang dibutuhkan jalur unggah langsung
        dari aplikasi ke Drive pada backend Worker. */
