@@ -303,6 +303,11 @@
       .expgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
       .expgrid .btn{min-height:52px}
       .expgrid .wide{grid-column:1/-1}
+      /* Blok ekspor dibedakan dengan latar hijau lembut (emerald-bg, sudah
+         ada di kedua tema) supaya batasnya dengan kartu periode + Akses
+         eviden jelas — berlaku di Per bulan maupun Per triwulan. */
+      .expbox{background:var(--emerald-bg);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-top:14px}
+      .expbox .secttl{margin:0}
       .warnbox{background:var(--red-bg);border-radius:var(--radius);padding:14px 16px;margin-top:16px;display:flex;gap:10px;font-size:13px;color:var(--red)}
       .warnbox svg{width:19px;height:19px;flex:none;margin-top:1px}
 
@@ -680,6 +685,7 @@
           </div>
           <div id="arsipList"></div>
           <div class="card" id="evidenCard"></div>
+          <div class="expbox">
           <div class="secttl" id="exportTitle">Ekspor</div>
           <div class="expgrid">
             <button class="btn ghost" id="expPdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>PDF</button>
@@ -687,6 +693,7 @@
             <button class="btn ghost wide" id="expZip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Unduh semua bukti (.zip)</button>
           </div>
           <p class="small muted" id="exportNote" style="margin-top:10px"></p>
+          </div>
           <div class="card" id="laporanCard"></div>
           <div class="warnbox">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -1927,7 +1934,7 @@ function renderArsip(){
     evc.innerHTML = '<h3>Akses eviden</h3><p class="small muted" style="margin:0">'+withLink.length+' entri punya bukti tercatat: <b style="color:var(--ink)">'+openN+' ditandai terbuka via link hanya-lihat</b> untuk e-Kinerja, <b style="color:var(--ink)">'+privN+' privat</b> (data sensitif). Kelola penutupannya dari Pengaturan atau dari halaman tiap entri. '+(driveN ? '<b style="color:var(--ink)">'+driveN+' entri sudah memakai link folder Drive asli dari GAS</b> di kolom 7-nya.' : gasSessionValid() ? 'GAS terhubung — link folder Drive asli tampil di kolom 7 entri begitu evidennya terunggah (Sinkronkan di Pengaturan).' : 'Hubungkan GAS di Pengaturan agar link di kolom 7 menjadi link folder Drive yang asli.')+'</p>';
     wrapCardAcc(evc, "arsipAkses"); // akordion (2026-11-30): ringkasan akses terlipat bawaan
   }
-  $("#exportTitle").textContent = "Ekspor "+sel.label.toLowerCase();
+  $("#exportTitle").textContent = "Ekspor "+sel.label;
   const nFiles = sel.bukti;
   $("#exportNote").textContent = nFiles+" file bukti di periode ini. Tabel berisi 7 kolom e-Kinerja per entri.";
   $("#expPdf").onclick = ()=>exportPDF(sel);
