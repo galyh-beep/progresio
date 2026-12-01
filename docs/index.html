@@ -4022,15 +4022,40 @@ async function ambilLogoJpeg(url){
     return { b64, w, h };
   }catch(_){ return null; }
 }
-/* Data Sheet laporan: baris-baris siap tulis (tab LKH, WFH, Lampiran).
+/* Data Sheet laporan: baris-baris siap tulis (tab Sampul, LKH/LKB, WFH,
+   Lampiran). Sampul mengikuti format sheet Ardian (tanpa logo).
    Worker hanya menulisnya — semua hitungan sudah di sini. */
 function laporanSheetData(d){
   const nama = PROFILE.nama||"-";
   const nipS = nipSpasi(PROFILE.nip);
   const kotaTgl = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
+  /* Sampul: judul 3 baris + blok identitas + nama universitas (tanpa logo). */
+  const sampulRows = [
+    ["LAPORAN CAPAIAN KINERJA HARIAN"],
+    ["APARATUR SIPIL NEGARA"],
+    ["BULAN "+BULAN[d.m].toUpperCase()+" "+d.y],
+    [],
+    ["NAMA", nama],
+    [(PROFILE.labelNip||"NIPPPK").toUpperCase(), nipS],
+    ["JABATAN", PROFILE.jabatan||"-"],
+    ["UNIT KERJA", PROFILE.unit||"-"],
+    ["UNIT ORGANISASI", PROFILE.unitOrganisasi||"-"],
+    [],
+    ["UNIVERSITAS ISLAM NEGERI"],
+    ["SULTHAN THAHA SAIFUDDIN JAMBI"],
+  ];
   /* Baris kota-tanggal di kolom E (tengah kolom kanan Pejabat Penilai);
-     kolom TTD hanya Nama + NIP/NIPPPK, tanpa jabatan. */
-  const pengesahanRows = () => [["","","","",kotaTgl,""], [], ["Pegawai Yang Dinilai","","","","Mengetahui,",""], ["","","","","Pejabat Penilai Kinerja",""], [], [nama,"","","",PROFILE.atasan||"-",""], [(PROFILE.labelNip||"NIP")+". "+nipS,"","","","NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"),""]];
+     kolom TTD hanya Nama + NIP/NIPPPK, tanpa jabatan. Pengesahan WFH
+     tanpa baris tanggal, seperti format Ardian. */
+  const pengesahanRows = (denganTanggal) => [
+    ...(denganTanggal ? [["","","","",kotaTgl,""]] : []),
+    [],
+    ["Pegawai Yang Dinilai","","","","Mengetahui,",""],
+    ["","","","","Pejabat Penilai Kinerja",""],
+    [],
+    [nama,"","","",PROFILE.atasan||"-",""],
+    [(PROFILE.labelNip||"NIP")+". "+nipS,"","","","NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"),""],
+  ];
   const lkhRows = [
     ["LAPORAN CAPAIAN KINERJA HARIAN"],
     ["APARATUR SIPIL NEGARA"],
@@ -4054,7 +4079,7 @@ function laporanSheetData(d){
     tglTerakhir = e.date;
     lkhRows.push([i+1, tgl, e.uraian||"-", r? (r.output||"") : "", jumlahLabel(e), kat+(e.mode==="WFH"?" (WFH)":"")]);
   });
-  lkhRows.push([], ...pengesahanRows());
+  lkhRows.push([], ...pengesahanRows(true));
   const wfhRows = [
     ["Rekapitulasi Pelaksanaan Work From Home"],
     [BULAN[d.m]+" "+d.y],
@@ -4070,7 +4095,7 @@ function laporanSheetData(d){
   ];
   if (!d.wfhHari.length){ wfhRows.push(["Tidak ada pelaksanaan WFH pada bulan ini."]); }
   else d.wfhHari.forEach((g,gi)=>{ g.es.forEach((e,ri)=>{ wfhRows.push([ri===0? gi+1:"", ri===0? fmtTglLap(g.date).split(", ")[1]:"", ri===0? "07.30\n13.30":"", ri===0? "12.00\n16.30":"", e.uraian||"-", jumlahLabel(e)]); }); });
-  wfhRows.push([], ...pengesahanRows());
+  wfhRows.push([], ...pengesahanRows(false));
   const jk = d.jke;
   const lampRows = [];
   const lampHeader = [];
@@ -4106,9 +4131,10 @@ function laporanSheetData(d){
   lampTambah(["Proyeksi memakai rata-rata capaian per bulan pencatatan dikali 12. Ini perkiraan, bukan jaminan."]);
   return { title: "Laporan Kinerja "+BULAN[d.m]+" "+d.y+" - "+nama,
     tabs: [
-      { name:"LKH", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12] },
-      { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10] },
-      { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader },
+      { name:"Sampul", rows:sampulRows, widths:[200,420], headerRows:[], boldRows:[0,1,2,10,11] },
+      { name:"LKH/LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
+      { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10], boldRows:[] },
+      { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader, boldRows:[] },
     ] };
 }
 function namaBerkasLaporan(y, m, ext){ return "laporan-kinerja-"+y+"-"+String(m+1).padStart(2,"0")+"."+ext; }
@@ -4176,23 +4202,28 @@ async function buatSheetApp(d){
   let created = await res.json().catch(()=>null);
   if (!res.ok || !created || !created.id) throw new Error("Google Drive: "+((created&&created.error&&created.error.message)||("HTTP "+res.status)));
   const sid = created.id;
-  /* 2. Tambah tab LKH / WFH / Lampiran, hapus Sheet1 bawaan. */
+  /* 2. Tambah tab sesuai payload (Sampul, LKH/LKB, WFH, Lampiran),
+     hapus Sheet1 bawaan. */
   const batch = await sheetsApi(tok, sid+":batchUpdate", { requests: [
-    { addSheet:{ properties:{ title:"LKH" } } },
-    { addSheet:{ properties:{ title:"WFH" } } },
-    { addSheet:{ properties:{ title:"Lampiran" } } },
+    ...payload.tabs.map(t=>({ addSheet:{ properties:{ title:t.name } } })),
     { deleteSheet:{ sheetId:0 } },
   ]});
   const sheetIds = {};
   (batch.replies||[]).forEach(r=>{ const p = r.addSheet && r.addSheet.properties; if (p) sheetIds[p.title] = p.sheetId; });
-  /* 3. Tulis nilai tiap tab (RAW supaya teks apa adanya, bukan rumus). */
-  await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data: payload.tabs.map(t=>({ range: t.name+"!A1", values: t.rows.map(r=>r.map(v=>v==null?"":v)) })) });
-  /* 4. Format: baris header tebal + abu-abu, lebar kolom. */
+  /* 3. Tulis nilai tiap tab (RAW supaya teks apa adanya, bukan rumus).
+     Nama tab dikutip supaya nama berkarakter khusus (mis. "LKH/LKB")
+     tetap terbaca sebagai satu rentang. */
+  await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data: payload.tabs.map(t=>({ range: "'"+t.name.replace(/'/g,"''")+"'!A1", values: t.rows.map(r=>r.map(v=>v==null?"":v)) })) });
+  /* 4. Format: baris header tebal + abu-abu, baris judul sampul tebal saja,
+     lebar kolom. */
   const fmtReq = [];
   payload.tabs.forEach(t=>{
     const id = sheetIds[t.name]; if (id==null) return;
     t.headerRows.forEach(hr=>{
       fmtReq.push({ repeatCell:{ range:{ sheetId:id, startRowIndex:hr, endRowIndex:hr+1 }, cell:{ userEnteredFormat:{ textFormat:{ bold:true }, backgroundColor:{ red:0.85, green:0.85, blue:0.85 } } }, fields:"userEnteredFormat(textFormat,backgroundColor)" } });
+    });
+    (t.boldRows||[]).forEach(br=>{
+      fmtReq.push({ repeatCell:{ range:{ sheetId:id, startRowIndex:br, endRowIndex:br+1 }, cell:{ userEnteredFormat:{ textFormat:{ bold:true } } }, fields:"userEnteredFormat(textFormat)" } });
     });
     t.widths.forEach((w,ci)=>{
       fmtReq.push({ updateDimensionProperties:{ range:{ sheetId:id, dimension:"COLUMNS", startIndex:ci, endIndex:ci+1 }, properties:{ pixelSize:w }, fields:"pixelSize" } });
@@ -4296,7 +4327,7 @@ function renderLaporanCard(){
   if (!bulanSet.includes(lapBulanSel)) lapBulanSel = bulanSet.includes("2026-11") ? "2026-11" : (bulanSet[0] || "");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const sheetBisa = String(gasUrlVal()||"").indexOf("workers.dev")>=0;
-  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet yang sama untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
+  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet 4 tab (Sampul, LKH/LKB, WFH, Lampiran) untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
