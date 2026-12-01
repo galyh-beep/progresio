@@ -93,6 +93,10 @@
       .topbar .who b{font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .topbar .who span{color:var(--muted);font-size:13px}
       .iconbtn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:flex;align-items:center;justify-content:center;flex:none;position:relative}
+      /* Lonceng disembunyikan 2026-12-01: saat ini hanya menampilkan toast
+         pengingat, belum ada daftar notifikasi. Kembali saat pusat
+         notifikasi dibangun (tombol + pendengarnya tetap ada di bawah). */
+      #bellBtn{display:none}
       .iconbtn svg{width:20px;height:20px}
       .iconbtn .dot{position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--red)}
 
@@ -991,7 +995,7 @@ function backendKind(url){
 }
 
 /* ---------------- Profil & pengaturan (contoh) ---------------- */
-let PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
+let PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
 /* Nilai awal dua isian profil yang menyusul dari versi Claude (menu Data).
    Hanya dipakai bila field-nya belum ada di profil tersimpan — nilai yang
    sudah diisi pengguna tidak pernah ditimpa. Label NIP tampil di laporan di
@@ -1201,7 +1205,7 @@ function armConfirm(btn, fn){
 function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
-  PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
+  PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
   SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
@@ -1493,9 +1497,14 @@ function bindEntryRows(scope){
    Nama kosong/belum diisi — termasuk profil contoh "Ardian" pada mode
    data contoh — tampil generik "Insan ASN"; nama yang dikosongkan di
    wizard/pengaturan tidak pernah jatuh kembali ke nama contoh. */
+/* Nama sapaan (2026-12-01): isian opsional di profil — bila terisi, sapaan
+   di atas memakai isian ini, bukan nama lengkap. Kosong = pakai nama lengkap. */
 function namaSapaan(){
+  if (dataMode==="sample") return "Insan ASN";
+  const s = (PROFILE.namaSapaan||"").trim();
+  if (s) return s;
   const n = (PROFILE.nama||"").trim();
-  if (dataMode==="sample" || !n) return "Insan ASN";
+  if (!n) return "Insan ASN";
   return n;
 }
 function renderToday(){
@@ -3197,6 +3206,7 @@ function renderWizard(){
   if (wizStep===0){
     b.innerHTML = '<div class="card"><h3>Profil pegawai</h3><p class="small muted" style="margin:0">Dipakai AI untuk menyesuaikan gaya bahasa laporan, dan tampil di kop ekspor &amp; laporan — Label NIP tampil di depan nomor NIP, Unit organisasi menjadi nama universitas di kopnya.</p>'
       + fld("Nama lengkap","p_nama",d.profile.nama,"cth. Ardian")
+      + fld("Nama sapaan","p_sapaan",d.profile.namaSapaan,"cth. Dr. Muhammad — kosongkan untuk memakai nama lengkap")
       + fld("NIP","p_nip",d.profile.nip,"cth. 1990xxxxxxxxxxxxxx")
       + fld("Label NIP di laporan","p_labelnip",d.profile.labelNip,"cth. NIP atau NIPPPK")
       + '<div class="timerow">'+fld("Pangkat / Golongan","p_pangkat",d.profile.pangkat,"cth. Penata · III/c")+fldArea("Jabatan","p_jabatan",d.profile.jabatan,"cth. Analis …")+'</div>'
@@ -3363,7 +3373,7 @@ function renderWizard(){
   function sw(label,id,on,sub){ return '<label class="switchrow"><span class="grow"><b style="font-size:15px">'+label+'</b><br/><span class="small muted">'+sub+'</span></span><span class="switch"><input type="checkbox" id="'+id+'"'+(on?" checked":"")+'/><span class="tr"></span></span></label>'; }
   function sumRow(k,v){ return '<div class="rowflex" style="padding:9px 0;border-top:1px solid var(--line)"><span class="muted small grow">'+k+'</span><b style="text-align:right">'+esc(v)+'</b></div>'; }
   function bindProfile(){
-    const map={p_nama:"nama",p_nip:"nip",p_labelnip:"labelNip",p_pangkat:"pangkat",p_jabatan:"jabatan",p_unit:"unit",p_unitorg:"unitOrganisasi",p_atasan:"atasan",p_nipatasan:"nipAtasan",p_jabatanatasan:"jabatanAtasan"};
+    const map={p_nama:"nama",p_sapaan:"namaSapaan",p_nip:"nip",p_labelnip:"labelNip",p_pangkat:"pangkat",p_jabatan:"jabatan",p_unit:"unit",p_unitorg:"unitOrganisasi",p_atasan:"atasan",p_nipatasan:"nipAtasan",p_jabatanatasan:"jabatanAtasan"};
     Object.keys(map).forEach(id=>{ const el=document.getElementById(id); if(el) el.addEventListener("input", e=>{ d.profile[map[id]]=e.target.value; }); });
   }
 }
@@ -4068,13 +4078,13 @@ function entryToGas(e){
 function profilMasihBawaan(){
   return (PROFILE.nama === "" || PROFILE.nama === "Ardian")
     && !PROFILE.nip && !PROFILE.pangkat && !PROFILE.jabatan && !PROFILE.unit
-    && !PROFILE.atasan && !PROFILE.nipAtasan && !PROFILE.jabatanAtasan && !PROFILE.email;
+    && !PROFILE.atasan && !PROFILE.nipAtasan && !PROFILE.jabatanAtasan && !PROFILE.email && !PROFILE.namaSapaan;
 }
 function profilToGas(){
   if (profilMasihBawaan()) return null; // belum pernah diisi pengguna — jangan dorong
   const p = { nama:PROFILE.nama||"", nip:PROFILE.nip||"", labelNip:(PROFILE.labelNip==null?PROFIL_BAWAAN.labelNip:PROFILE.labelNip), pangkat:PROFILE.pangkat||"", jabatan:PROFILE.jabatan||"",
     unit:PROFILE.unit||"", unitOrganisasi:(PROFILE.unitOrganisasi==null?PROFIL_BAWAAN.unitOrganisasi:PROFILE.unitOrganisasi), atasan:PROFILE.atasan||"", nipAtasan:PROFILE.nipAtasan||"",
-    jabatanAtasan:PROFILE.jabatanAtasan||"", email:PROFILE.email||"", zonaWaktu:PROFILE.zonaWaktu||"Asia/Jakarta" };
+    jabatanAtasan:PROFILE.jabatanAtasan||"", email:PROFILE.email||"", zonaWaktu:PROFILE.zonaWaktu||"Asia/Jakarta", namaSapaan:PROFILE.namaSapaan||"" };
   /* Nama persis "Ardian" adalah nama bawaan dari literal contoh — bukan
      nama lengkap. Jangan pernah mendorongnya: perangkat yang profilnya
      tercampur (nama "Ardian" + isian lain sudah benar dari tarikan server)

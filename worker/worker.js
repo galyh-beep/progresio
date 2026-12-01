@@ -84,7 +84,7 @@ const SHEET_SET_ = 'Pengaturan_Sistem';
 
 const HEADER_PROFIL_ = ['Nama', 'NIP', 'Pangkat_Golongan', 'Jabatan',
   'Unit_Kerja', 'Nama_Atasan', 'NIP_Atasan', 'Jabatan_Atasan', 'Email',
-  'Zona_Waktu', 'Diperbarui', 'Label_NIP', 'Unit_Organisasi'];
+  'Zona_Waktu', 'Diperbarui', 'Label_NIP', 'Unit_Organisasi', 'Nama_Sapaan'];
 const HEADER_RHK_ = ['ID_RHK', 'Nama_RHK', 'Rencana_Aksi', 'Kata_Kunci',
   'Target_Kuantitas', 'Target_Waktu', 'Satuan', 'Aturan_Hitung',
   'Durasi_Standar_Menit', 'Akses_Eviden', 'Aktif', 'Diperbarui'];
@@ -846,7 +846,8 @@ function bacaProfilDari_(rows) {
     unit: String(r.Unit_Kerja || ''), atasan: String(r.Nama_Atasan || ''),
     nipAtasan: String(r.NIP_Atasan || ''), jabatanAtasan: String(r.Jabatan_Atasan || ''),
     email: String(r.Email || ''), zonaWaktu: String(r.Zona_Waktu || ZONA_WAKTU),
-    labelNip: String(r.Label_NIP || ''), unitOrganisasi: String(r.Unit_Organisasi || '') };
+    labelNip: String(r.Label_NIP || ''), unitOrganisasi: String(r.Unit_Organisasi || ''),
+    namaSapaan: String(r.Nama_Sapaan || '') };
 }
 async function bacaProfil_(env) {
   const t = await muatTabel_(env, SHEET_PROFIL_, HEADER_PROFIL_);
@@ -872,6 +873,7 @@ function gabungProfil_(lama, baru) {
     nipAtasan: ambil('nipAtasan', 30), jabatanAtasan: ambil('jabatanAtasan', 120),
     email: ambil('email', 120), zonaWaktu: ambil('zonaWaktu', 40) || ZONA_WAKTU,
     labelNip: ambil('labelNip', 10), unitOrganisasi: ambil('unitOrganisasi', 120),
+    namaSapaan: ambil('namaSapaan', 60),
   };
   /* Nama persis "Ardian" adalah nama bawaan contoh — jangan biarkan ia
      menimpa nama lengkap yang sudah tersimpan (perangkat dengan aplikasi
@@ -884,7 +886,7 @@ async function tulisProfil_(env, p) {
   const g = gabungProfil_(await bacaProfil_(env), p || {});
   const nilai = [g.nama, g.nip, g.pangkat, g.jabatan, g.unit, g.atasan,
     g.nipAtasan, g.jabatanAtasan, g.email, g.zonaWaktu, stempel_(),
-    g.labelNip, g.unitOrganisasi];
+    g.labelNip, g.unitOrganisasi, g.namaSapaan];
   const t = await muatTabel_(env, SHEET_PROFIL_, HEADER_PROFIL_);
   if (JSON.stringify(t.header) !== JSON.stringify(HEADER_PROFIL_)) {
     await sheetsValuesUpdate_(env, `${SHEET_PROFIL_}!A1:${kolomHuruf_(HEADER_PROFIL_.length)}1`, [HEADER_PROFIL_]);
