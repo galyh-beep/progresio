@@ -4022,7 +4022,7 @@ async function ambilLogoJpeg(url){
     return { b64, w, h };
   }catch(_){ return null; }
 }
-/* Data Sheet laporan: baris-baris siap tulis (tab Sampul, LKH-LKB, WFH,
+/* Data Sheet laporan: baris-baris siap tulis (tab Sampul, LKH/LKB, WFH,
    Lampiran). Sampul mengikuti format sheet Ardian (tanpa logo).
    Worker hanya menulisnya — semua hitungan sudah di sini. */
 function laporanSheetData(d){
@@ -4136,7 +4136,7 @@ function laporanSheetData(d){
   return { title: "Laporan Kinerja "+BULAN[d.m]+" "+d.y+" - "+nama,
     tabs: [
       { name:"Sampul", rows:sampulRows, widths:[150,170,30,30,20,420], headerRows:[], boldRows:[1,2,3,49,50] },
-      { name:"LKH-LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
+      { name:"LKH/LKB", rows:lkhRows, widths:[40,150,360,120,100,90], headerRows:[12], boldRows:[] },
       { name:"WFH", rows:wfhRows, widths:[40,130,90,90,360,120], headerRows:[10], boldRows:[] },
       { name:"Lampiran", rows:lampRows, widths:[70,340,90,100,100,70,80,150], headerRows:lampHeader, boldRows:[] },
     ] };
@@ -4206,7 +4206,7 @@ async function buatSheetApp(d){
   let created = await res.json().catch(()=>null);
   if (!res.ok || !created || !created.id) throw new Error("Google Drive: "+((created&&created.error&&created.error.message)||("HTTP "+res.status)));
   const sid = created.id;
-  /* 2. Tambah tab sesuai payload (Sampul, LKH-LKB, WFH, Lampiran),
+  /* 2. Tambah tab sesuai payload (Sampul, LKH/LKB, WFH, Lampiran),
      hapus Sheet1 bawaan. */
   const batch = await sheetsApi(tok, sid+":batchUpdate", { requests: [
     ...payload.tabs.map(t=>({ addSheet:{ properties:{ title:t.name } } })),
@@ -4215,7 +4215,7 @@ async function buatSheetApp(d){
   const sheetIds = {};
   (batch.replies||[]).forEach(r=>{ const p = r.addSheet && r.addSheet.properties; if (p) sheetIds[p.title] = p.sheetId; });
   /* 3. Tulis nilai tiap tab (RAW supaya teks apa adanya, bukan rumus).
-     Nama tab dikutip supaya nama berkarakter khusus (mis. "LKH-LKB")
+     Nama tab dikutip supaya nama berkarakter khusus (mis. "LKH/LKB")
      tetap terbaca sebagai satu rentang. */
   await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data: payload.tabs.map(t=>({ range: "'"+t.name.replace(/'/g,"''")+"'!A1", values: t.rows.map(r=>r.map(v=>v==null?"":v)) })) });
   /* 4. Format: baris header tebal + abu-abu, baris judul sampul tebal saja,
@@ -4237,7 +4237,7 @@ async function buatSheetApp(d){
   return { id: sid, url: "https://docs.google.com/spreadsheets/d/"+sid+"/edit" };
 }
 /* ---- Template laporan (Sheet ber-placeholder) ---------------------------
-   Workbook master di Drive Ardian (4 tab: Sampul, LKH-LKB, WFH, Lampiran).
+   Workbook master di Drive Ardian (4 tab: Sampul, LKH/LKB, WFH, Lampiran).
    Sel berisi penanda {{NAMA}} diganti data laporan; satu "baris contoh"
    per tabel disalin sebanyak data, lalu diisi per kolom sesuai posisi
    penanda — jadi kolom boleh dipindah/ditambah tanpa ubah kode. Bila
@@ -4250,7 +4250,7 @@ const PH_BUKA = String.fromCharCode(123,123);
 const PH_TUTUP = String.fromCharCode(125,125);
 const TEMPLATE_TETAP = ["NAMA","NIP","NIP_POLOS","LABEL_NIP","PANGKAT","JABATAN","UNIT_KERJA","UNIT_ORGANISASI","BULAN_TAHUN","BULAN","KOTA_TANGGAL","ATASAN","NIP_ATASAN","JKE_HARI_KERJA","JKE_TARGET","JKE_TERPPENUHI","JKE_PERSEN","JKE_KURANG","JKE_HARI_OK","JKE_HARI_KURANG","JKE_HARI_KOSONG","JKE_HARI_WFH","JKE_HARI_DINAS","JKE_LUAR_HARI_KERJA"];
 const TEMPLATE_BARIS = {
-  "LKH-LKB": [{ kunci:"URAIAN", jenis:"lkh", kosong:"Tidak ada entri pada bulan ini." }],
+  "LKH/LKB": [{ kunci:"URAIAN", jenis:"lkh", kosong:"Tidak ada entri pada bulan ini." }],
   "WFH": [{ kunci:"URAIAN", jenis:"wfh", kosong:"Tidak ada pelaksanaan WFH pada bulan ini." }],
   "Lampiran": [
     { kunci:"BULAN_INI", jenis:"lampB", kosong:"Belum ada RHK yang dikonfigurasi." },
@@ -4278,10 +4278,11 @@ function gantiPlaceholder(teks, peta, takDikenal){
   }
   return out;
 }
-/* Tab LKH boleh bernama "LKH-LKB" atau "LKH" (keduanya diterima). */
+/* Tab LKH bernama "LKH/LKB" (seperti workbook Ardian); nama "LKH-LKB" dan
+   "LKH" tetap diterima untuk template yang sudah terlanjur memakai nama itu. */
 function specBarisUntukTab(nama){
   if (TEMPLATE_BARIS[nama]) return TEMPLATE_BARIS[nama];
-  if (nama==="LKH") return TEMPLATE_BARIS["LKH-LKB"];
+  if (nama==="LKH-LKB" || nama==="LKH") return TEMPLATE_BARIS["LKH/LKB"];
   return [];
 }
 function cariBarisContoh(rows, kunci){
@@ -4388,9 +4389,13 @@ function rentangSel(namaTab, baris0, kol){ return "'"+namaTab.replace(/'/g,"''")
 function rencanaTemplate(tpl, d){
   const petaTetap = petaPlaceholderTetap(d);
   const takDikenal = [];
-  const tulis = [], sisip = [], salin = [], gabung = [], warna = [];
+  const tulis = [], sisip = [], salin = [], gabung = [], warna = [], gantiNama = [];
   let barisDikenali = 0;
   (tpl.tabs||[]).forEach(tab=>{
+    /* Tab LKH boleh bernama "LKH-LKB"/"LKH" di template (mis. dari contoh
+       .xlsx — berkas Excel melarang "/"); di Sheet hasil namanya selalu
+       "LKH/LKB" seperti workbook Ardian, jadi diganti namanya di akhir. */
+    if (tab.name==="LKH-LKB" || tab.name==="LKH") gantiNama.push({ tab:tab.name, jadi:"LKH/LKB" });
     const rows = (tab.rows||[]).map(r=>Array.isArray(r)? r.slice() : []);
     const specs = specBarisUntukTab(tab.name);
     const bagian = [];
@@ -4443,20 +4448,20 @@ function rencanaTemplate(tpl, d){
       });
     });
   });
-  return { tulis, sisip, salin, gabung, warna, takDikenal, dikenali:{ tetap:Object.keys(petaTetap).length, baris:barisDikenali } };
+  return { tulis, sisip, salin, gabung, warna, gantiNama, takDikenal, dikenali:{ tetap:Object.keys(petaTetap).length, baris:barisDikenali } };
 }
 function nilaiTemplate(tpl){
   const kurang = [];
   const ada = {};
   (tpl.tabs||[]).forEach(t=>{ ada[t.name] = true; });
   ["Sampul","WFH","Lampiran"].forEach(n=>{ if (!ada[n]) kurang.push("Tab \""+n+"\" tidak ditemukan"); });
-  if (!ada["LKH-LKB"] && !ada["LKH"]) kurang.push("Tab \"LKH-LKB\" tidak ditemukan");
+  if (!ada["LKH/LKB"] && !ada["LKH-LKB"] && !ada["LKH"]) kurang.push("Tab \"LKH/LKB\" tidak ditemukan");
   const cekBaris = (tab, kunci, apa)=>{
     const t = (tpl.tabs||[]).find(x=>x.name===tab);
     if (!t) return;
     if (cariBarisContoh(t.rows||[], kunci)<0) kurang.push(apa);
   };
-  cekBaris(ada["LKH-LKB"] ? "LKH-LKB" : "LKH","URAIAN","LKH-LKB: baris contoh tabel tidak ditemukan (perlu sel "+phTanda("URAIAN")+")");
+  cekBaris(ada["LKH/LKB"] ? "LKH/LKB" : (ada["LKH-LKB"] ? "LKH-LKB" : "LKH"),"URAIAN","LKH/LKB: baris contoh tabel tidak ditemukan (perlu sel "+phTanda("URAIAN")+")");
   cekBaris("WFH","URAIAN","WFH: baris contoh tabel tidak ditemukan (perlu sel "+phTanda("URAIAN")+")");
   cekBaris("Lampiran","BULAN_INI","Lampiran: baris contoh bagian B tidak ditemukan (perlu sel "+phTanda("BULAN_INI")+")");
   cekBaris("Lampiran","PCT_JAM","Lampiran: baris contoh bagian C tidak ditemukan (perlu sel "+phTanda("PCT_JAM")+")");
@@ -4464,7 +4469,7 @@ function nilaiTemplate(tpl){
   const dikenal = {};
   (tpl.tabs||[]).forEach(t=>{ (t.rows||[]).forEach(r=>{ const pk = petaKolomBaris(r); Object.keys(pk).forEach(k=>{ if (TEMPLATE_TETAP.indexOf(k)>=0) dikenal[k] = true; }); }); });
   let baris = 0;
-  Object.keys(TEMPLATE_BARIS).forEach(tab=>{ TEMPLATE_BARIS[tab].forEach(sp=>{ const t = (tpl.tabs||[]).find(x=>x.name===tab); if (t && cariBarisContoh(t.rows||[], sp.kunci)>=0) baris++; }); });
+  (tpl.tabs||[]).forEach(t=>{ specBarisUntukTab(t.name).forEach(sp=>{ if (cariBarisContoh(t.rows||[], sp.kunci)>=0) baris++; }); });
   return { ok:kurang.length===0, kurang, tetapDikenali:Object.keys(dikenal).length, barisDikenali:baris, tabDitemukan:(tpl.tabs||[]).length };
 }
 function parseTemplateSheetId(v){
@@ -4529,6 +4534,12 @@ async function terapkanRencana(tok, sid, sheetIds, rencana){
   rencana.gabung.forEach(g=>{ const id = sheetIds[g.tab]; if (id==null) return; fmt.push({ mergeCells:{ range:{ sheetId:id, startRowIndex:g.dari, endRowIndex:g.sampai+1, startColumnIndex:g.kolom, endColumnIndex:g.kolom+1 }, mergeType:"MERGE_ALL" } }); });
   rencana.warna.forEach(w=>{ const id = sheetIds[w.tab]; if (id==null) return; fmt.push({ repeatCell:{ range:{ sheetId:id, startRowIndex:w.baris, endRowIndex:w.baris+1, startColumnIndex:w.kolomAwal, endColumnIndex:w.kolomAkhir }, cell:{ userEnteredFormat:{ backgroundColor:{ red:0.86, green:0.9, blue:0.97 } } }, fields:"userEnteredFormat(backgroundColor)" } }); });
   if (fmt.length) await sheetsApi(tok, sid+":batchUpdate", { requests:fmt });
+  /* Terakhir: samakan nama tab LKH hasil menjadi "LKH/LKB" (bila template
+     memakai alias "LKH-LKB"/"LKH"). Dilakukan di akhir supaya semua langkah
+     di atas masih memakai nama tab asal. */
+  if ((rencana.gantiNama||[]).length){
+    await sheetsApi(tok, sid+":batchUpdate", { requests:rencana.gantiNama.map(g=>{ const id = sheetIds[g.tab]; if (id==null) return null; return { updateSheetProperties:{ properties:{ sheetId:id, title:g.jadi }, fields:"title" } }; }).filter(Boolean) });
+  }
 }
 async function buatLaporanTemplate(kind, d){
   const tok = await sheetsEnsureToken();
@@ -4711,7 +4722,7 @@ function renderLaporanCard(){
   if (!bulanSet.includes(lapBulanSel)) lapBulanSel = bulanSet.includes("2026-11") ? "2026-11" : (bulanSet[0] || "");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const sheetBisa = String(gasUrlVal()||"").indexOf("workers.dev")>=0;
-  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet 4 tab (Sampul, LKH-LKB, WFH, Lampiran) untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
+  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet 4 tab (Sampul, LKH/LKB, WFH, Lampiran) untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'

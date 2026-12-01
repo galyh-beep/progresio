@@ -12,9 +12,10 @@ template-nya. Tidak perlu ubah kode, tidak perlu kirim berkas baru.
 2. Unggah berkas itu ke Google Drive Ardian.
 3. Buka berkasnya — Google akan menawarkannya sebagai Google Sheets —
    lalu pilih **Buka dengan Google Sheets**. Inilah workbook template-nya.
-4. **Jangan ubah nama keempat tab**: Sampul, LKH-LKB, WFH, Lampiran.
-   (Nama tab "LKH-LKB" memakai tanda hubung karena Google Sheets melarang
-   garis miring `/` pada nama tab. Tab bernama "LKH" saja juga diterima.)
+4. **Jangan ubah nama keempat tab**: Sampul, LKH/LKB, WFH, Lampiran.
+   (Garis miring `/` boleh dipakai di nama tab Sheets. Contoh template .xlsx
+   memakai "LKH-LKB" karena berkas Excel melarang `/` — aplikasi otomatis
+   mengubahnya menjadi "LKH/LKB" di Sheet hasil. Nama "LKH" saja juga diterima.)
 
 Contoh template berisi format yang sama dengan format bawaan aplikasi,
 tetapi semua data diganti **penanda** — lihat bagian 3.
@@ -85,7 +86,7 @@ penanda baris. Aplikasi menyalin baris itu sebanyak data bulan itu, lalu
 mengisi tiap salinan. Baris contoh **jangan dihapus**; bila dihapus,
 tabel itu tidak terisi.
 
-**Tab LKH-LKB** — satu baris contoh:
+**Tab LKH/LKB** — satu baris contoh:
 
 | Penanda | Isi |
 |---|---|
