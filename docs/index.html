@@ -984,7 +984,7 @@ function backendKind(url){
 }
 
 /* ---------------- Profil & pengaturan (contoh) ---------------- */
-let PROFILE = { nama:"Ardian", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
+let PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"" };
 /* Nilai awal dua isian profil yang menyusul dari versi Claude (menu Data).
    Hanya dipakai bila field-nya belum ada di profil tersimpan — nilai yang
    sudah diisi pengguna tidak pernah ditimpa. Label NIP tampil di laporan di
@@ -4051,7 +4051,20 @@ function entryToGas(e){
     uraian: e.uraian || "", realisasi: e.realisasi || "", jumlah: e.jumlah!=null ? e.jumlah : 1,
     akses: aksesEntry(e), sumber: e.src || "PWA", mode: e.mode || "" }; // mode = field tambahan payload (bukan bagian 7 kolom C–I)
 }
+/* Profil masih bawaan (2026-12-01): perangkat baru membawa nama "Ardian"
+   dari literal bawaan — bukan isian pengguna. Profil seperti ini tidak
+   boleh didorong ke server: nama yang tidak kosong itu menimpa nama lengkap
+   di server, lalu sinkron dari HP menimpanya kembali — nama jadi
+   berubah-ubah di tiap sinkron (kejadian 2026-12-01). Pengecualian sempit:
+   pengguna yang namanya persis "Ardian" dan hanya mengisi nama saja juga
+   ikut tertahan — begitu satu isian lain terisi, profilnya terdorong. */
+function profilMasihBawaan(){
+  return (PROFILE.nama === "" || PROFILE.nama === "Ardian")
+    && !PROFILE.nip && !PROFILE.pangkat && !PROFILE.jabatan && !PROFILE.unit
+    && !PROFILE.atasan && !PROFILE.nipAtasan && !PROFILE.jabatanAtasan && !PROFILE.email;
+}
 function profilToGas(){
+  if (profilMasihBawaan()) return null; // belum pernah diisi pengguna — jangan dorong
   return { nama:PROFILE.nama||"", nip:PROFILE.nip||"", labelNip:(PROFILE.labelNip==null?PROFIL_BAWAAN.labelNip:PROFILE.labelNip), pangkat:PROFILE.pangkat||"", jabatan:PROFILE.jabatan||"",
     unit:PROFILE.unit||"", unitOrganisasi:(PROFILE.unitOrganisasi==null?PROFIL_BAWAAN.unitOrganisasi:PROFILE.unitOrganisasi), atasan:PROFILE.atasan||"", nipAtasan:PROFILE.nipAtasan||"",
     jabatanAtasan:PROFILE.jabatanAtasan||"", email:PROFILE.email||"", zonaWaktu:PROFILE.zonaWaktu||"Asia/Jakarta" };
