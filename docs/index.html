@@ -4,7 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="icon-192.png">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#122A46">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="apple-touch-icon" href="icon-192.png">
     <title>Progresio</title>
     <script>try{var __s=JSON.parse(localStorage.getItem("progresio.store.v1")||"{}");var __t=(__s.settings&&__s.settings.tema)||"sistem";document.documentElement.setAttribute("data-tema",__t);}catch(e){document.documentElement.setAttribute("data-tema","sistem");}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -6032,5 +6038,14 @@ document.addEventListener("visibilitychange", ()=>{
 });
 setInterval(()=>{ checkSessionExpiry(); renderSyncChip(); }, 60000);
 </script>
+  <script>
+    /* PWA: daftarkan service worker bila berkasnya sudah ter-deploy.
+       Kegagalan daftar tidak boleh mengganggu aplikasi. */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
   </body>
 </html>
