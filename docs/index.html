@@ -948,8 +948,15 @@ function seedSample(){
 const elapsedMonths = TODAY.getMonth()+1;
 let SKOR_PATTERN = { 1:[1,1,1,1,1,1,1,1,1,0,1,1], 2:[1,0,1,1,0,1,1,0,1,1,0,1], 3:[0,0,0,0,0,0,0,0,1,0,0,0], 4:[1,0,1,0,1,1,0,1,0,0,1,0], 5:[0,1,0,0,1,0,1,0,0,1,0,0] };
 const SAMPLE_SKOR_PATTERN = JSON.parse(JSON.stringify(SKOR_PATTERN));
+/* Bukti entri (2026-12-01): entri punya bukti bila ada berkas terlampir
+   ATAU tautan folder Drive. Daftar berkas hanya ada di perangkat asal —
+   entri yang ditarik dari server datang dengan files:[] tapi membawa
+   driveUrl — tanpa ini, skor & hitungan bukti di perangkat kedua selalu 0
+   (kejadian 2026-12-01: HP skor 2, PC kantor skor 0). */
+function adaBukti(e){ return !!(e && ((e.files && e.files.length>0) || e.driveUrl)); }
+function jmlBukti(e){ if (!e) return 0; if (e.files && e.files.length>0) return e.files.length; return e.driveUrl ? 1 : 0; }
 function monthHasBukti(id, m){
-  if (dataMode==="custom") return ENTRIES.some(e=>{ const d=parseKey(e.date); return e.rhk===id && d.getFullYear()===TODAY.getFullYear() && d.getMonth()===m && e.files.length>0; });
+  if (dataMode==="custom") return ENTRIES.some(e=>{ const d=parseKey(e.date); return e.rhk===id && d.getFullYear()===TODAY.getFullYear() && d.getMonth()===m && adaBukti(e); });
   return !!((SKOR_PATTERN[id]||[])[m]);
 }
 function rhkScore(id){
@@ -1769,7 +1776,7 @@ function renderRekap(){
     + '<div class="s"><b>'+linkN+'</b><span>link bukti</span></div>';
   $("#rekapList").innerHTML = RHKS.map(r=>{
     const es = inQ.filter(e=>e.rhk===r.id);
-    const bukti = es.reduce((a,e)=>a+e.files.length,0);
+    const bukti = es.reduce((a,e)=>a+jmlBukti(e),0);
     const adaEstimasi = es.some(e=>durasiEntry(e).estimasi);
     const blnBukti = buktiBulanTriwulan(r.id);
     const pct = Math.round(blnBukti/3*100);
@@ -1781,7 +1788,7 @@ function renderRekap(){
   }).join("") + (unmappedN ? '<p class="small" style="color:var(--amber);margin:12px 0 0"><b>'+unmappedN+' entri belum terpetakan</b> di triwulan ini — buka entrinya, lalu pilih RHK di bagian Pemetaan ke RHK.</p>' : "");
   $("#copyRekap").onclick = ()=>{
     const lines = ["Rekap Triwulan "+q.num+" ("+q.start.getDate()+" "+BULAN[q.start.getMonth()]+" – "+q.end.getDate()+" "+BULAN[q.end.getMonth()]+" "+q.end.getFullYear()+")"];
-    RHKS.forEach(r=>{ const es=inQ.filter(e=>e.rhk===r.id); const b=es.reduce((a,e)=>a+e.files.length,0); lines.push("RHK "+r.id+" — "+r.name+": "+es.length+" entri, "+b+" bukti, bukti "+buktiBulanTriwulan(r.id)+" dari 3 bulan"); });
+    RHKS.forEach(r=>{ const es=inQ.filter(e=>e.rhk===r.id); const b=es.reduce((a,e)=>a+jmlBukti(e),0); lines.push("RHK "+r.id+" — "+r.name+": "+es.length+" entri, "+b+" bukti, bukti "+buktiBulanTriwulan(r.id)+" dari 3 bulan"); });
     copyText(lines.join("\n"), "Rekap per RHK tersalin");
   };
 }
@@ -1880,14 +1887,14 @@ function renderArsip(){
     for(let m=TODAY.getMonth(); m>=0; m--){
       const real = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y&&d.getMonth()===m; });
       if (!real.length && m!==TODAY.getMonth()) continue; // bulan lampau tanpa entri: tidak ditampilkan
-      items.push({key:y+"-"+m, label:BULAN[m]+" "+y, entri:real.length, bukti:real.reduce((a,e)=>a+e.files.length,0), cur: m===TODAY.getMonth(), y, m});
+      items.push({key:y+"-"+m, label:BULAN[m]+" "+y, entri:real.length, bukti:real.reduce((a,e)=>a+jmlBukti(e),0), cur: m===TODAY.getMonth(), y, m});
     }
   } else {
     for(let qq=Math.floor(TODAY.getMonth()/3); qq>=0; qq--){
       let entri=0, bukti=0;
       for(let m=qq*3; m<qq*3+3 && m<=TODAY.getMonth(); m++){
         const real = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y&&d.getMonth()===m; });
-        entri+=real.length; bukti+=real.reduce((a,e)=>a+e.files.length,0);
+        entri+=real.length; bukti+=real.reduce((a,e)=>a+jmlBukti(e),0);
       }
       if (!entri && qq!==Math.floor(TODAY.getMonth()/3)) continue; // triwulan lampau tanpa entri: tidak ditampilkan
       items.push({key:"q"+qq, label:"Triwulan "+["I","II","III","IV"][qq]+" "+y, entri, bukti, cur: qq===Math.floor(TODAY.getMonth()/3), y, m:qq*3, tri:qq});
@@ -3492,7 +3499,7 @@ function laporanData(y, m, tgl){
   const ring = ringkasBulanFor(y, m);
   const perRhk = RHKS.map(r=>{
     const rs = es.filter(e=>e.rhk===r.id);
-    return { r, es: rs, bukti: rs.reduce((a,e)=>a+e.files.length,0),
+    return { r, es: rs, bukti: rs.reduce((a,e)=>a+jmlBukti(e),0),
       jumlah: rs.reduce((a,e)=>a+(e.jumlah||1),0),
       menit: rs.reduce((a,e)=>a+durasiEntry(e).menit,0),
       adaEstimasi: rs.some(e=>durasiEntry(e).estimasi),
@@ -3627,7 +3634,7 @@ function lapPdfString(d){
   if (kosong.length) para("Belum ada entri: RHK "+kosong.map(p=>p.r.id).join(", "), 10, 0);
   if (d.belum.length) para(d.belum.length+" entri belum terpetakan di bulan ini.", 10, 0);
   spasi(6);
-  para("Total: "+d.es.length+" entri - "+d.es.reduce((a,e)=>a+e.files.length,0)+" bukti - "+fmtDurasiPdf(d.ring.menit)+".", 11, 1);
+  para("Total: "+d.es.length+" entri - "+d.es.reduce((a,e)=>a+jmlBukti(e),0)+" bukti - "+fmtDurasiPdf(d.ring.menit)+".", 11, 1);
   spasi(8);
   para("Skor & rekap Progresio bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.", 8.5, 0);
   /* --- Serialisasi PDF (pola yang sama dengan exportPDF) --- */
@@ -3682,7 +3689,7 @@ function lapDocString(d){
     + '<h2>Lampiran - Ringkasan</h2><p>Bulan '+BULAN[d.m]+' '+d.y+'</p>' + lampiranRows
     + (d.perRhk.filter(p=>!p.es.length).length ? '<p>Belum ada entri: RHK '+d.perRhk.filter(p=>!p.es.length).map(p=>p.r.id).join(", ")+'</p>' : '')
     + (d.belum.length ? '<p>'+d.belum.length+' entri belum terpetakan di bulan ini.</p>' : '')
-    + '<p><b>Total: '+d.es.length+' entri - '+d.es.reduce((a,e)=>a+e.files.length,0)+' bukti - '+fmtDurasiPdf(d.ring.menit)+'.</b></p>'
+    + '<p><b>Total: '+d.es.length+' entri - '+d.es.reduce((a,e)=>a+jmlBukti(e),0)+' bukti - '+fmtDurasiPdf(d.ring.menit)+'.</b></p>'
     + '<p style="font-size:9pt;color:#666">Dibuat dengan Progresio. Skor &amp; rekap bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.</p></body></html>';
 }
 function namaBerkasLaporan(y, m, ext){ return "laporan-kinerja-"+y+"-"+String(m+1).padStart(2,"0")+"."+ext; }
@@ -3753,7 +3760,7 @@ async function exportZIP(sel){
   if (!es.length){ toast("Periode ini belum ada entri — tidak ada yang diekspor."); return; }
   const csv = ["No;Rencana Aksi;Tanggal;Jam Mulai;Jam Selesai;Uraian Pekerjaan;Realisasi;Link Bukti Dukung"];
   es.forEach((e,i)=>{ csv.push([i+1, '"'+aksiLabel(e).replace(/"/g,'""')+'"', fmtTgl(e.date), e.start?e.start.replace(".",":"):"-", e.end?e.end.replace(".",":"):"-", '"'+(e.uraian||"").replace(/"/g,'""')+'"', '"'+(e.realisasi||"").replace(/"/g,'""')+'"', buktiLink(e)||"-"].join(";")); });
-  const manifest = ["Daftar bukti — "+sel.label, ""].concat(es.filter(e=>e.files.length).map(e=> fmtTgl(e.date)+" · "+(e.rhk? "RHK "+e.rhk : "Belum terpetakan")+" · "+e.files.map(f=>f.name).join(", ")+" · "+(buktiLink(e)||"-")));
+  const manifest = ["Daftar bukti — "+sel.label, ""].concat(es.filter(e=>adaBukti(e)).map(e=> fmtTgl(e.date)+" · "+(e.rhk? "RHK "+e.rhk : "Belum terpetakan")+" · "+(e.files.length? e.files.map(f=>f.name).join(", ") : "berkas di folder Drive")+" · "+(buktiLink(e)||"-")));
   const files = [ {name:"rekap-7-kolom.csv", data:"\ufeff"+csv.join("\r\n")}, {name:"daftar-bukti.txt", data:manifest.join("\n")} ];
   // sertakan file asli yang dilampirkan pengguna pada sesi ini
   for (const e of es){ for (const f of e.files){ if (f.file){ try{ files.push({name:"bukti/"+f.name, data:new Uint8Array(await f.file.arrayBuffer())}); }catch(_){} } } }
