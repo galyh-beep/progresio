@@ -1018,7 +1018,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1173,7 +1173,10 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  /* Migrasi logo (2026-12-01): tautan lama yang belum punya stempel diberi
+     stempel sekarang, supaya bisa didorong ke server pada sinkron berikut. */
+  if (SETTINGS.logoInstansi && !SETTINGS.logoDiubahPada) SETTINGS.logoDiubahPada = Date.now();
   /* Migrasi backend sekali jalan (2026-11-26): penyimpanan lama yang masih
      menunjuk URL GAS (atau kosong) dialihkan ke Worker bawaan, dan token
      sesi PIN lama dibuang karena tidak berlaku di Worker — pengguna masuk
@@ -1206,7 +1209,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -4206,7 +4209,7 @@ async function buatLaporan(kind, bulanKey, tgl){
   const kotaInput = $("#lapKota"); const kota = (kotaInput ? kotaInput.value.trim() : "") || SETTINGS.kotaPengesahan || "Jambi";
   SETTINGS.kotaPengesahan = kota;
   const logoInput = $("#lapLogo"); const logoUrl = (logoInput ? logoInput.value.trim() : "") || SETTINGS.logoInstansi || "";
-  SETTINGS.logoInstansi = logoUrl;
+  aturLogo(logoUrl);
   const d = laporanData(y, m, tgl || dkey(TODAY));
   const kunci = y+"-"+String(m+1).padStart(2,"0");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
@@ -4244,6 +4247,27 @@ async function buatLaporan(kind, bulanKey, tgl){
   return false;
 }
 let lapBulanSel = "";
+/* Logo laporan disinkron ke database (pola yang sama seperti jadwal):
+   tautan + stempel ms terakhir diubah; yang lebih baru menang, dan stempel
+   0 berarti "belum pernah diatur" sehingga tidak pernah menimpa. */
+function aturLogo(url){
+  url = (url||"").trim();
+  if (url === (SETTINGS.logoInstansi||"")) return;
+  SETTINGS.logoInstansi = url;
+  SETTINGS.logoDiubahPada = Date.now();
+}
+function logoPayload(){ return { url: SETTINGS.logoInstansi||"", pada: SETTINGS.logoDiubahPada||0 }; }
+function terapkanLogoTarik(l){
+  if (!l || typeof l !== "object") return false;
+  const pada = Number(l.pada)||0;
+  if (pada <= (SETTINGS.logoDiubahPada||0)) return false;
+  SETTINGS.logoInstansi = String(l.url||"");
+  SETTINGS.logoDiubahPada = pada;
+  saveStore();
+  const li = $("#lapLogo"); if (li) li.value = SETTINGS.logoInstansi;
+  tampilStatusLogo();
+  return true;
+}
 /* Status logo di kartu Laporan: pratinjau kecil + tombol Hapus, hanya bila
    SETTINGS.logoInstansi terisi. Diperbarui di tempat (tanpa membangun ulang
    kartu) supaya ketukan tombol lain tidak terganggu. */
@@ -4260,7 +4284,7 @@ function tampilStatusLogo(){
     st.innerHTML = '<img id="lapLogoPratinjau" alt="Pratinjau logo" style="width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none"/><span class="small grow">Logo terpasang — klik Hapus bila ingin mengganti atau mengosongkannya.</span><button class="btn plain" id="lapLogoHapus" style="min-height:40px;flex:none">Hapus logo</button>';
     wadah.appendChild(st);
     st.querySelector("#lapLogoPratinjau").addEventListener("error", e=>{ e.target.style.display="none"; });
-    st.querySelector("#lapLogoHapus").addEventListener("click", ()=>{ SETTINGS.logoInstansi=""; saveStore(); li.value=""; tampilStatusLogo(); toast("Logo dihapus - laporan berikutnya dibuat tanpa logo"); });
+    st.querySelector("#lapLogoHapus").addEventListener("click", ()=>{ aturLogo(""); saveStore(); li.value=""; tampilStatusLogo(); toast("Logo dihapus - laporan berikutnya dibuat tanpa logo"); });
   }
   const img = st.querySelector("#lapLogoPratinjau");
   img.style.display = "";
@@ -4276,7 +4300,7 @@ function renderLaporanCard(){
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
-    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa. Hanya tautannya yang disimpan di perangkat ini (bukan berkasnya).</p></div>'
+    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa. Hanya tautannya yang disimpan (bukan berkasnya); tautan tersinkron ke database sehingga berlaku di semua perangkat.</p></div>'
     + '<p class="small" style="color:var(--amber);margin:10px 0 0">Lengkapi dulu entri bulan ini yang terlewat lewat tab Belum dicatat dan Riwayat - setelah laporan dibuat, revisi berarti membuat ulang laporannya.</p>'
     + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button>'
     + (sheetBisa
@@ -4288,7 +4312,7 @@ function renderLaporanCard(){
   $("#lapBulan").addEventListener("change", ()=>{ lapBulanSel=$("#lapBulan").value; });
   $("#lapPdfBtn").addEventListener("click", ()=>buatLaporan("pdf", $("#lapBulan").value, $("#lapTgl").value));
   const li = $("#lapLogo");
-  if (li) li.addEventListener("change", ()=>{ SETTINGS.logoInstansi = li.value.trim(); saveStore(); tampilStatusLogo(); });
+  if (li) li.addEventListener("change", ()=>{ aturLogo(li.value); saveStore(); tampilStatusLogo(); });
   tampilStatusLogo();
   const sb = $("#lapSheetBtn");
   if (sb && sheetBisa) sb.addEventListener("click", ()=>buatLaporan("sheet", $("#lapBulan").value, $("#lapTgl").value));
@@ -5167,7 +5191,7 @@ async function syncNow(opts){
   try{
     const valid = ENTRIES.filter(e=>jamValid(e.start, e.end).ok);
     rep.skipped = ENTRIES.length - valid.length;
-    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload() });
+    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload(), logo: logoPayload() });
     (pushRes.hasilEntri || []).forEach(hsl=>{
       const e = ENTRIES.find(x=>clientIdOf(x)===hsl.clientId);
       if (!e) return;
@@ -5196,6 +5220,8 @@ async function syncNow(opts){
       SETTINGS.jadwalDiubahPada = sj.diubahPada||0;
       SETTINGS.liburResmiDimuat = true;
     }
+    /* Logo laporan dari server: diterapkan bila stempelnya lebih baru. */
+    if (pull.logo) terapkanLogoTarik(pull.logo);
     /* Unggah eviden SETELAH tarik data: tarikan membawa ID folder Drive
        tiap entri (folderEvidenId) yang dibutuhkan jalur unggah langsung
        dari aplikasi ke Drive pada backend Worker. */

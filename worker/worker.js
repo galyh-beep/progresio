@@ -2515,6 +2515,24 @@ async function simpanJadwal_(env, j) {
   await tulisPengaturan_(env, 'JADWAL_DIUBAH', stempelBaru, 'Stempel perubahan pengaturan Jadwal (last-write-wins)');
   return true;
 }
+/* Logo laporan tersimpan di Pengaturan_Sistem (tautan + stempel, pola yang
+   sama seperti jadwal): last-write-wins antar perangkat. Hanya tautannya
+   yang disimpan, bukan berkas gambarnya. */
+async function bacaLogo_(env) {
+  const url = String(await ambilPengaturan_(env, 'LAPORAN_LOGO', '') || '');
+  const pada = Number(await ambilPengaturan_(env, 'LAPORAN_LOGO_PADA', '') || 0) || 0;
+  return { url, pada };
+}
+async function simpanLogo_(env, l) {
+  if (!l || typeof l !== 'object') return false;
+  const padaBaru = Number(l.pada) || 0;
+  if (!padaBaru) return false; // stempel 0 = "belum pernah diatur": tidak pernah menimpa
+  const padaLama = Number(await ambilPengaturan_(env, 'LAPORAN_LOGO_PADA', '') || 0) || 0;
+  if (padaBaru <= padaLama) return false;
+  await tulisPengaturan_(env, 'LAPORAN_LOGO', String(l.url || ''), 'Tautan logo instansi laporan (disinkron antar perangkat)');
+  await tulisPengaturan_(env, 'LAPORAN_LOGO_PADA', String(padaBaru), 'Stempel perubahan logo laporan (last-write-wins)');
+  return true;
+}
 async function sinkronDorong_(env, body) {
   const ctx = await muatKonteksLog_(env);
   const hasilEntri = [];
@@ -2540,10 +2558,12 @@ async function sinkronDorong_(env, body) {
   if (body.profil) profilOut = await tulisProfil_(env, body.profil);
   let jadwalDisimpan = false;
   try { jadwalDisimpan = await simpanJadwal_(env, body.jadwal); } catch (e) { /* jadwal gagal simpan tidak boleh menggagalkan sinkron */ }
+  let logoDisimpan = false;
+  try { logoDisimpan = await simpanLogo_(env, body.logo); } catch (e) { /* logo gagal simpan tidak boleh menggagalkan sinkron */ }
   try {
     await sheetsValuesUpdate_(env, `${SHEET_DASH_}!B7`, [[stempel_()]]);
   } catch (e) { /* dashboard boleh belum ada */ }
-  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan },
+  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan }, logo: { disimpan: logoDisimpan },
     waktuServer: stempel_(),
     ringkasan: { diterima: daftar.length,
       berhasil: hasilEntri.filter((h) => h.status === 'tersimpan').length } };
@@ -2556,7 +2576,8 @@ async function sinkronTarik_(env, body) {
     bacaEntri_(env, { dari: body.dari, sampai: body.sampai }), bacaArsip_(env),
   ]);
   const jadwal = await bacaJadwal_(env);
-  return { profil, rhks, entri, arsip, jadwal, waktuServer: stempel_(),
+  const logo = await bacaLogo_(env);
+  return { profil, rhks, entri, arsip, jadwal, logo, waktuServer: stempel_(),
     modelUrutan: urutanModel_(env, dariSheet) };
 }
 
