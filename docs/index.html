@@ -303,11 +303,11 @@
       .expgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
       .expgrid .btn{min-height:52px}
       .expgrid .wide{grid-column:1/-1}
-      /* Blok ekspor dibedakan dengan latar hijau lembut (emerald-bg, sudah
-         ada di kedua tema) supaya batasnya dengan kartu periode + Akses
-         eviden jelas — berlaku di Per bulan maupun Per triwulan. */
-      .expbox{background:var(--emerald-bg);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-top:14px}
-      .expbox .secttl{margin:0}
+      /* Seluruh isi tab Arsip (Per bulan / Per triwulan) duduk di satu wadah
+         berlatar hijau lembut (emerald-bg, sudah ada di kedua tema): dari
+         menu tab sampai catatan bukti. Kartu Laporan di bawahnya tetap putih. */
+      .arsipbox{background:var(--emerald-bg);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin-top:14px}
+      .arsipbox .seg{margin-top:0}
       .warnbox{background:var(--red-bg);border-radius:var(--radius);padding:14px 16px;margin-top:16px;display:flex;gap:10px;font-size:13px;color:var(--red)}
       .warnbox svg{width:19px;height:19px;flex:none;margin-top:1px}
 
@@ -679,13 +679,13 @@
           </div>
           </div>
           <div id="arsipSubArsip" style="display:none">
+          <div class="arsipbox">
           <div class="seg" id="arsipSeg">
             <button class="on" data-seg="bulan">Per bulan</button>
             <button data-seg="triwulan">Per triwulan</button>
           </div>
           <div id="arsipList"></div>
           <div class="card" id="evidenCard"></div>
-          <div class="expbox">
           <div class="secttl" id="exportTitle">Ekspor</div>
           <div class="expgrid">
             <button class="btn ghost" id="expPdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>PDF</button>
