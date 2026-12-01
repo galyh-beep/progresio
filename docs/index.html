@@ -3504,17 +3504,19 @@ function exportPDF(sel){
    Rekap WFH masing-masing berpengesahan, Lampiran ringkasan), pemilih Bulan
    laporan + Tanggal pengesahan, bulan pertama November 2026, semua RHK
    Utama dulu (kategori bisa diubah per RHK di Pengaturan tanpa bangun
-   ulang), kota pengesahan Jambi. Kolom TTD HANYA kotak anchor QR-Code
-   untuk mesin TTD digital (mis. SRIKANDI) — gambar TTD tidak dimasukkan
-   ke PDF; TTD tempel gambar dilakukan manual pada file Sheet laporan.
+   ulang), kota pengesahan Jambi. Blok TTD: ruang kosong untuk tanda tangan
+   basah (tanpa kotak, tanpa QR-Code — dihapus 2026-12-01 atas permintaan
+   Ardian); kolom TTD hanya Nama + NIP/NIPPPK, tanpa jabatan; baris
+   kota-tanggal di tengah kolom Pejabat Penilai.
    Restyle 2026-12-01: PDF mengikuti format spreadsheet Ardian (A4, sampul
    berlogo + identitas, LKH 6 kolom, Rekap WFH 6 kolom, pengesahan gaya
-   sheet, lampiran A-D dari PDF Claude); keluaran kedua Sheet (Worker
-   membuat Google Sheet di Drive), bukan Doc. Kolom Output LKH dari field
-   Output per RHK (dipilih user, bukan ditebak); logo sampul dari
-   SETTINGS.logoInstansi (bawaan kosong).
-   PDF ditulis tangan seperti exportPDF (Helvetica, A4) — ditambah kotak
-   (operator re) untuk anchor QR dan tabel bergaris dengan sel gabung. */
+   sheet, lampiran A-D dari PDF Claude); keluaran kedua Sheet (dibangun
+   dari aplikasi memakai token Google pengguna — service account TIDAK
+   punya kuota penyimpanan sehingga tidak bisa membuat file), bukan Doc.
+   Kolom Output LKH dari field Output per RHK (dipilih user, bukan
+   ditebak); logo sampul dari SETTINGS.logoInstansi (bawaan kosong).
+   PDF ditulis tangan seperti exportPDF (Helvetica, A4) — ditambah tabel
+   bergaris dengan sel gabung dan header yang berulang tiap halaman. */
 /* ---- Data laporan (Batch 4 restyle, format spreadsheet Ardian) ---- */
 function nipSpasi(nip){ const d=String(nip||"").replace(/\D/g,""); if (d.length!==18) return String(nip||""); return d.slice(0,8)+" "+d.slice(8,14)+" "+d.slice(14,15)+" "+d.slice(15); }
 function fmtTglLap(k){ const d=parseKey(k); return HARI[d.getDay()]+", "+pad(d.getDate())+" "+BULAN[d.getMonth()]+" "+d.getFullYear(); }
@@ -3705,9 +3707,10 @@ function lapPdfString(d, logo){
       });
       y -= hH; headerDigambar = true;
     }
-    function gambarBaris(row, yTop, hRow, spanH){
+    function gambarBaris(row, yTop, hRow, spanH, lewati){
       row.forEach((c,ci)=>{
         if (!c) return;
+        if (lewati && lewati.indexOf(ci)>=0) return;
         const h = (spanH && spanH[ci]) || hRow;
         kotak(xs[ci], yTop, kolom[ci].w, h, null);
         const lines = selBaris(c, ci);
@@ -3728,46 +3731,70 @@ function lapPdfString(d, logo){
       const hs = g.rows.map(barisTinggi);
       const totalH = hs.reduce((a,b)=>a+b,0);
       const perluHeader = headerDigambar ? 0 : hH;
-      if (y - perluHeader - totalH < M){ halamanBaru(); headerDigambar = false; }
+      /* Grup yang muat di satu halaman segar dipindah utuh bila tidak muat
+         di sisa halaman ini; grup yang lebih tinggi dari satu halaman
+         dibiarkan terbelah di tempat (pindah pun tidak menolong). */
+      const muatSegar = hH + totalH <= H - 2*M;
+      if (y - perluHeader - totalH < M && muatSegar){ halamanBaru(); headerDigambar = false; }
       if (!headerDigambar) gambarHeader();
+      /* Sel gabung (tanggal) digambar per porsi halaman: tingginya tepat
+         setinggi baris yang benar-benar tergambar di halaman itu, teks
+         tanggal di tengah porsinya. */
+      let porsiAtas = null;
+      function tutupPorsi(){
+        if (porsiAtas==null || !g.spanCols) return;
+        const hPorsi = porsiAtas - y;
+        g.spanCols.forEach(ci=>{
+          const c = g.rows[0][ci];
+          kotak(xs[ci], porsiAtas, kolom[ci].w, hPorsi, null);
+          const lines = selBaris(c, ci);
+          const totalT = lines.length*lh;
+          let yy = porsiAtas - (hPorsi - totalT)/2 - s + 2;
+          lines.forEach(ln=>{
+            const cs = c.s || s;
+            tulisDi(ln, cs, c.b?1:0, xs[ci]+(kolom[ci].w-lebar(ln,cs))/2, yy, c.c||null); yy -= lh;
+          });
+        });
+        porsiAtas = null;
+      }
       g.rows.forEach((row, ri)=>{
-        if (y - hs[ri] < M){ halamanBaru(); headerDigambar = false; gambarHeader(); }
-        const spanH = {};
-        if (ri===0 && g.spanCols) g.spanCols.forEach(ci=>{ spanH[ci] = totalH; });
-        gambarBaris(row, y, hs[ri], ri===0 ? spanH : null);
+        if (y - hs[ri] < M){
+          tutupPorsi();
+          halamanBaru(); headerDigambar = false; gambarHeader();
+        }
+        if (porsiAtas==null) porsiAtas = y;
+        gambarBaris(row, y, hs[ri], null, g.spanCols||null);
         y -= hs[ri];
       });
+      tutupPorsi();
     });
   }
   function pengesahan(denganTanggal){
     butuh(225);
     spasi(8);
+    const colW=(CW-24)/2;
+    const cxL=M+colW/2, cxR=M+colW+24+colW/2;
     if (denganTanggal){
       const ket = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
-      tulisDi(ket, 10, 0, W-M-lebar(ket,10), y); y-=22;
+      /* Baris kota-tanggal di tengah kolom kanan (kolom Pejabat Penilai). */
+      tulisDi(ket, 10, 0, cxR-lebar(ket,10)/2, y); y-=22;
     } else y-=6;
-    const boxS=76, colW=(CW-24)/2;
-    const cxL=M+colW/2, cxR=M+colW+24+colW/2;
     tulisDi("Pegawai Yang Dinilai", 9, 0, cxL-lebar("Pegawai Yang Dinilai",9)/2, y);
     tulisDi("Mengetahui,", 9, 0, cxR-lebar("Mengetahui,",9)/2, y); y-=13;
     tulisDi("Pejabat Penilai Kinerja", 9, 0, cxR-lebar("Pejabat Penilai Kinerja",9)/2, y);
     y-=13;
-    kotak(cxL-boxS/2, y, boxS, boxS); kotak(cxR-boxS/2, y, boxS, boxS);
-    tulisDi("QR-Code", 9, 0, cxL-lebar("QR-Code",9)/2, y-30);
-    tulisDi("TTE", 9, 1, cxL-lebar("TTE",9)/2, y-44);
-    tulisDi("QR-Code", 9, 0, cxR-lebar("QR-Code",9)/2, y-30);
-    tulisDi("TTE", 9, 1, cxR-lebar("TTE",9)/2, y-44);
-    y-=boxS+16;
-    const kiri=[{t:PROFILE.nama||"-", s:11, b:1}, {t:(PROFILE.labelNip||"NIP")+". "+nipSpasi(PROFILE.nip||"-"), s:10, b:0}, {t:PROFILE.jabatan||"", s:10, b:0}].filter(x=>x.t);
-    const kanan=[{t:PROFILE.atasan||"-", s:11, b:1}, {t:"NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"), s:10, b:0}, {t:PROFILE.jabatanAtasan||"", s:10, b:0}].filter(x=>x.t);
+    /* Ruang kosong untuk tanda tangan basah — tanpa kotak, tanpa QR-Code. */
+    y-=64;
+    /* Kolom TTD hanya Nama + NIP/NIPPPK, tanpa jabatan. */
+    const kiri=[{t:PROFILE.nama||"-", s:11, b:1}, {t:(PROFILE.labelNip||"NIP")+". "+nipSpasi(PROFILE.nip||"-"), s:10, b:0}].filter(x=>x.t);
+    const kanan=[{t:PROFILE.atasan||"-", s:11, b:1}, {t:"NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"), s:10, b:0}].filter(x=>x.t);
     const yKiri=kolomTengah(kiri, cxL, colW, y), yKanan=kolomTengah(kanan, cxR, colW, y);
     y=Math.min(yKiri, yKanan)-8;
-    para("Ruang QR-Code di atas untuk pembubuhan tanda tangan elektronik (mis. SRIKANDI). TTD tempel berupa gambar tidak dimasukkan ke PDF ini - tempel manual pada file Sheet laporan.", 8.5, 0);
   }
   /* --- 1. Sampul --- */
   spasi(40);
   tengah("LAPORAN CAPAIAN KINERJA HARIAN", 16, 1);
-  tengah("PEGAWAI PEMERINTAH DENGAN PERJANJIAN KERJA", 16, 1);
+  tengah("APARATUR SIPIL NEGARA", 16, 1);
   tengah("BULAN "+BULAN[d.m].toUpperCase()+" "+d.y, 14, 1);
   spasi(30);
   if (logo && logo.b64){
@@ -3872,7 +3899,8 @@ function lapPdfString(d, logo){
     [{t:"Hari WFH / Dinas Luar"},{t:jk.hariWfh+" / "+jk.hariDinasLuar}],
     [{t:"Dikerjakan di luar hari kerja"},{t:fmtDurasiPdf(jk.luarHariKerja)}],
   ]}], 9);
-  spasi(10);
+  /* Jeda tegas setelah tabel supaya sub-judul berikut tidak menempel garis. */
+  spasi(22);
   para("B. Capaian per RHK", 11, 1);
   tabel([{w:42,align:"c"},{w:129},{w:46,align:"c"},{w:55,align:"c"},{w:55,align:"c"},{w:40,align:"c"},{w:40,align:"c"},{w:92,align:"c"}],
     ["RHK","Nama","Kategori","Bulan ini","Kumulatif","Target","% target","Proyeksi akhir tahun"],
@@ -3886,7 +3914,7 @@ function lapPdfString(d, logo){
       {t:p.pctTarget!=null? p.pctTarget+"%":"-", align:"c"},
       {lines:[String(p.proyeksi)].concat(p.proyeksiStatus? [p.proyeksiStatus] : []), align:"c"},
     ])}], 8);
-  spasi(10);
+  spasi(22);
   para("C. Pembagian jam per RHK (bulan ini)", 11, 1);
   const totMenit = d.perRhk.reduce((a,p)=>a+p.menit,0);
   tabel([{w:42,align:"c"},{w:250},{w:110,align:"c"},{w:97,align:"c"}],
@@ -3897,7 +3925,7 @@ function lapPdfString(d, logo){
       {t:fmtDurasiPdf(p.menit), align:"c"},
       {t:(totMenit? Math.round(p.menit/totMenit*100):0)+"%", align:"c"},
     ])}], 9);
-  spasi(10);
+  spasi(22);
   para("D. JKE per pekan", 11, 1);
   tabel([{w:130},{w:130,align:"c"},{w:130,align:"c"},{w:109,align:"c"}],
     ["Pekan mulai","Target","Terpenuhi","%"],
@@ -3907,7 +3935,7 @@ function lapPdfString(d, logo){
       {t:fmtDurasiPdf(w.terpenuhi), align:"c"},
       {t:w.persen+"%", align:"c"},
     ])}], 9);
-  spasi(10);
+  spasi(22);
   para("Proyeksi memakai rata-rata capaian per bulan pencatatan dikali 12. Ini perkiraan, bukan jaminan.", 8.5, 0);
   spasi(6);
   para("Skor & rekap Progresio bukan predikat resmi; predikat tetap dari penilaian atasan di e-Kinerja.", 8.5, 0);
@@ -3948,12 +3976,37 @@ function lapPdfString(d, logo){
   return pdf;
 }
 /* Logo sampul: diambil lewat Worker (tanpa CORS), diubah ke JPEG lewat
-   canvas supaya PDF tinggal menempelnya sebagai DCTDecode. Gagal = tanpa logo. */
+   canvas supaya PDF tinggal menempelnya sebagai DCTDecode. Gagal = tanpa logo.
+   Tautan berbagi Google Drive (…/file/d/<id>/…) dinormalisasi ke tautan
+   unduh langsung; bila proxy Worker gagal (mis. berkas tidak dibagikan
+   publik), dicoba lewat Drive API memakai token Google pengguna. */
+function normalisasiUrlLogo(u){
+  const s = String(u||"").trim();
+  const m = s.match(/drive\.google\.com\/file\/d\/([^\/\?#]+)/)
+    || s.match(/drive\.google\.com\/open\?[^\s]*[?&]id=([^&\s]+)/)
+    || s.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+  if (m) return { url: "https://drive.google.com/uc?export=download&id="+m[1], driveId: m[1] };
+  return { url: s, driveId: null };
+}
 async function ambilLogoJpeg(url){
   try{
-    const r = await gasCall({action:"ambilGambar", url:String(url||"").trim()}, 30000);
-    if (!r || !r.base64) return null;
-    const dataUrl = "data:"+(r.mime||"image/jpeg")+";base64,"+r.base64;
+    const norm = normalisasiUrlLogo(url);
+    let dataUrl = null;
+    try{
+      const r = await gasCall({action:"ambilGambar", url:norm.url}, 30000);
+      if (r && r.base64) dataUrl = "data:"+(r.mime||"image/jpeg")+";base64,"+r.base64;
+    }catch(_){ /* lanjut ke jalur token Drive di bawah */ }
+    if (!dataUrl && norm.driveId){
+      try{
+        const tok = await driveEnsureToken(false);
+        const res = await fetch("https://www.googleapis.com/drive/v3/files/"+norm.driveId+"?alt=media", { headers:{ Authorization:"Bearer "+tok } });
+        if (res.ok){
+          const blob = await res.blob();
+          dataUrl = await new Promise((res2, rej)=>{ const fr=new FileReader(); fr.onload=()=>res2(fr.result); fr.onerror=()=>rej(new Error("gagal membaca gambar")); fr.readAsDataURL(blob); });
+        }
+      }catch(_){ /* tetap tanpa logo */ }
+    }
+    if (!dataUrl) return null;
     const img = await new Promise((res, rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error("gambar tidak bisa dibaca")); im.src=dataUrl; });
     const nw = img.naturalWidth||0, nh = img.naturalHeight||0;
     if (!nw || !nh) return null;
@@ -3972,10 +4025,12 @@ function laporanSheetData(d){
   const nama = PROFILE.nama||"-";
   const nipS = nipSpasi(PROFILE.nip);
   const kotaTgl = (d.kota||"Jambi") + (tglPengesahanStr(d.tgl) ? ", "+tglPengesahanStr(d.tgl) : "");
-  const pengesahanRows = () => [[kotaTgl], [], ["Pegawai Yang Dinilai","","","","Mengetahui,",""], ["","","","","Pejabat Penilai Kinerja",""], [], [nama,"","","",PROFILE.atasan||"-",""], [(PROFILE.labelNip||"NIP")+". "+nipS,"","","","NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"),""], [PROFILE.jabatan||"","","",PROFILE.jabatanAtasan||"",""]];
+  /* Baris kota-tanggal di kolom E (tengah kolom kanan Pejabat Penilai);
+     kolom TTD hanya Nama + NIP/NIPPPK, tanpa jabatan. */
+  const pengesahanRows = () => [["","","","",kotaTgl,""], [], ["Pegawai Yang Dinilai","","","","Mengetahui,",""], ["","","","","Pejabat Penilai Kinerja",""], [], [nama,"","","",PROFILE.atasan||"-",""], [(PROFILE.labelNip||"NIP")+". "+nipS,"","","","NIP. "+(PROFILE.nipAtasan? nipSpasi(PROFILE.nipAtasan):"-"),""]];
   const lkhRows = [
     ["LAPORAN CAPAIAN KINERJA HARIAN"],
-    ["PEGAWAI PEMERINTAH DENGAN PERJANJIAN KERJA"],
+    ["APARATUR SIPIL NEGARA"],
     ["BULAN "+BULAN[d.m].toUpperCase()+" "+d.y],
     [],
     ["Nama", nama],
@@ -4054,6 +4109,95 @@ function laporanSheetData(d){
     ] };
 }
 function namaBerkasLaporan(y, m, ext){ return "laporan-kinerja-"+y+"-"+String(m+1).padStart(2,"0")+"."+ext; }
+/* ---- Sheet laporan dibangun dari aplikasi, memakai token Google pengguna ----
+   Service account TIDAK punya kuota penyimpanan Drive, jadi ia tidak bisa
+   membuat file Google Sheet (galat "Service Accounts do not have storage
+   quota" — terkonfirmasi 2026-12-01). Jalur ini memakai token GIS pengguna
+   sendiri (scope drive + spreadsheets): berkas dimiliki akun pengguna.
+   Token Sheets dipisah dari token Drive eviden supaya alur eviden (scope
+   drive saja) tidak terganggu; izin Spreadsheet diminta saat tombol ditekan
+   (ketukan pengguna, jadi jendela izin Google tidak terblokir). */
+let sheetsToken = "", sheetsTokenExp = 0;
+const SCOPE_SHEETS = "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets";
+function sheetsRequestToken(promptVal){
+  return new Promise((resolve, reject)=>{
+    if (!(window.google && google.accounts && google.accounts.oauth2)){
+      reject(new Error("Pustaka Google belum termuat — periksa koneksi internet, lalu coba lagi."));
+      return;
+    }
+    try{
+      const tc = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: SCOPE_SHEETS,
+        callback: (resp)=>{
+          if (resp && resp.access_token){
+            sheetsToken = resp.access_token;
+            sheetsTokenExp = Date.now() + (Math.max(60, (Number(resp.expires_in)||3600) - 60) * 1000);
+            resolve(sheetsToken);
+          } else {
+            reject(new Error("Google tidak memberikan token akses Spreadsheet — coba lagi."));
+          }
+        },
+        error_callback: (err)=>reject(new Error(driveErrText(err)))
+      });
+      tc.requestAccessToken({ prompt: promptVal });
+    }catch(err){
+      reject(new Error("Izin Spreadsheet gagal diminta: "+((err && err.message) || err)));
+    }
+  });
+}
+async function sheetsEnsureToken(){
+  if (sheetsToken && Date.now() < sheetsTokenExp) return sheetsToken;
+  try{ return await sheetsRequestToken("none"); }
+  catch(e1){ return await sheetsRequestToken(""); }
+}
+async function sheetsApi(tok, path, body){
+  const res = await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+path, { method:"POST", headers:{ Authorization:"Bearer "+tok, "Content-Type":"application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(()=>null);
+  if (!res.ok){
+    if (res.status===401 || res.status===403){ sheetsToken=""; sheetsTokenExp=0; }
+    throw new Error("Google Sheets: "+((data&&data.error&&data.error.message)||("HTTP "+res.status)));
+  }
+  return data;
+}
+async function buatSheetApp(d){
+  const tok = await sheetsEnsureToken();
+  const payload = laporanSheetData(d);
+  const folderId = driveFolderVal();
+  /* 1. Buat spreadsheet kosong di Drive pengguna (folder eviden bila sudah
+     diatur, kalau tidak di Drive utama). */
+  let res = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method:"POST", headers:{ Authorization:"Bearer "+tok, "Content-Type":"application/json" },
+    body: JSON.stringify(Object.assign({ name: payload.title, mimeType:"application/vnd.google-apps.spreadsheet" }, folderId? {parents:[folderId]} : {}))
+  });
+  let created = await res.json().catch(()=>null);
+  if (!res.ok || !created || !created.id) throw new Error("Google Drive: "+((created&&created.error&&created.error.message)||("HTTP "+res.status)));
+  const sid = created.id;
+  /* 2. Tambah tab LKH / WFH / Lampiran, hapus Sheet1 bawaan. */
+  const batch = await sheetsApi(tok, sid+":batchUpdate", { requests: [
+    { addSheet:{ properties:{ title:"LKH" } } },
+    { addSheet:{ properties:{ title:"WFH" } } },
+    { addSheet:{ properties:{ title:"Lampiran" } } },
+    { deleteSheet:{ sheetId:0 } },
+  ]});
+  const sheetIds = {};
+  (batch.replies||[]).forEach(r=>{ const p = r.addSheet && r.addSheet.properties; if (p) sheetIds[p.title] = p.sheetId; });
+  /* 3. Tulis nilai tiap tab (RAW supaya teks apa adanya, bukan rumus). */
+  await sheetsApi(tok, sid+"/values:batchUpdate", { valueInputOption:"RAW", data: payload.tabs.map(t=>({ range: t.name+"!A1", values: t.rows.map(r=>r.map(v=>v==null?"":v)) })) });
+  /* 4. Format: baris header tebal + abu-abu, lebar kolom. */
+  const fmtReq = [];
+  payload.tabs.forEach(t=>{
+    const id = sheetIds[t.name]; if (id==null) return;
+    t.headerRows.forEach(hr=>{
+      fmtReq.push({ repeatCell:{ range:{ sheetId:id, startRowIndex:hr, endRowIndex:hr+1 }, cell:{ userEnteredFormat:{ textFormat:{ bold:true }, backgroundColor:{ red:0.85, green:0.85, blue:0.85 } } }, fields:"userEnteredFormat(textFormat,backgroundColor)" } });
+    });
+    t.widths.forEach((w,ci)=>{
+      fmtReq.push({ updateDimensionProperties:{ range:{ sheetId:id, dimension:"COLUMNS", startIndex:ci, endIndex:ci+1 }, properties:{ pixelSize:w }, fields:"pixelSize" } });
+    });
+  });
+  if (fmtReq.length) await sheetsApi(tok, sid+":batchUpdate", { requests: fmtReq });
+  return { id: sid, url: "https://docs.google.com/spreadsheets/d/"+sid+"/edit" };
+}
 async function buatLaporan(kind, bulanKey, tgl){
   const p = String(bulanKey||"").split("-"); const y=Number(p[0]), m=Number(p[1])-1;
   if (!y || m<0 || m>11){ toast("Bulan laporan belum dipilih."); return false; }
@@ -4081,7 +4225,10 @@ async function buatLaporan(kind, bulanKey, tgl){
   if (kind==="sheet"){
     try{
       toast("Membuat Sheet laporan...");
-      const r = await gasCall({action:"buatLaporanSheet", sheet:laporanSheetData(d)}, 120000);
+      /* Sheet dibangun dari aplikasi memakai akun Google Ardian — jalur
+         server (service account) terbukti tidak bisa membuat file karena
+         service account tidak punya kuota penyimpanan Drive. */
+      const r = await buatSheetApp(d);
       const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:"sheet", sheetUrl:r.url||"" };
       if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
       SETTINGS.riwayatLaporan = riw.slice(0,12);
@@ -4089,7 +4236,8 @@ async function buatLaporan(kind, bulanKey, tgl){
       toast("Sheet laporan dibuat - buka lewat riwayat laporan di bawah");
       return true;
     }catch(err){
-      toast("Sheet gagal dibuat: "+((err && err.message)||err));
+      const m = (err && err.message)||String(err);
+      toast("Sheet gagal dibuat: "+m+((/permission|izin/i.test(m)) ? " - ketuk lagi dan setujui izin Spreadsheet saat Google memintanya." : ""));
       return false;
     }
   }
@@ -4102,18 +4250,18 @@ function renderLaporanCard(){
   if (!bulanSet.includes(lapBulanSel)) lapBulanSel = bulanSet.includes("2026-11") ? "2026-11" : (bulanSet[0] || "");
   const riw = Array.isArray(SETTINGS.riwayatLaporan) ? SETTINGS.riwayatLaporan : [];
   const sheetBisa = String(gasUrlVal()||"").indexOf("workers.dev")>=0;
-  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet yang sama untuk diedit/dicetak. Kolom TTD berupa kotak anchor QR-Code untuk mesin TTD digital (mis. SRIKANDI) - gambar TTD tidak dimasukkan ke PDF; tempel manual pada Sheet.</p>'
+  z.innerHTML = '<h3>Laporan bulanan</h3><p class="small muted" style="margin:0">Satu PDF format instansi (Sampul, LKH, Rekap WFH — masing-masing berpengesahan — lalu Lampiran ringkasan) + Sheet yang sama untuk diedit/dicetak. Tanda tangan dibubuhkan pada ruang kosong di blok pengesahan (PDF) atau di Sheet.</p>'
     + '<div class="timerow" style="margin-top:12px"><div class="field"><label>Bulan laporan</label><select id="lapBulan">'+bulanSet.map(k=>{ const pp=k.split("-"); return '<option value="'+k+'"'+(k===lapBulanSel?" selected":"")+'>'+BULAN[Number(pp[1])-1]+" "+pp[0]+"</option>"; }).join("")+'</select></div>'
     + '<div class="field"><label>Tanggal pengesahan</label><input type="date" id="lapTgl" value="'+dkey(TODAY)+'"/></div></div>'
     + '<div class="field"><label>Kota pengesahan</label><input id="lapKota" value="'+esc(SETTINGS.kotaPengesahan||"Jambi")+'"/></div>'
-    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada.</p></div>'
+    + '<div class="field"><label>Logo instansi (tautan gambar)</label><input id="lapLogo" value="'+esc(SETTINGS.logoInstansi||"")+'" placeholder="https://…/logo.jpg — kosongkan bila tidak pakai logo"/><p class="small muted" style="margin:4px 0 0">Tampil di sampul PDF. Bawaan kosong — isi tautan gambar logo instansi (JPG/PNG) bila ada; tautan berbagi Google Drive juga bisa.</p></div>'
     + '<p class="small" style="color:var(--amber);margin:10px 0 0">Lengkapi dulu entri bulan ini yang terlewat lewat tab Belum dicatat dan Riwayat - setelah laporan dibuat, revisi berarti membuat ulang laporannya.</p>'
     + '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn primary" id="lapPdfBtn" style="flex:1;min-height:46px">Buat laporan PDF</button>'
     + (sheetBisa
         ? '<button class="btn ghost" id="lapSheetBtn" style="flex:1;min-height:46px">Buat laporan Sheet</button>'
         : '<button class="btn ghost" id="lapSheetBtn" style="flex:1;min-height:46px" disabled>Sheet (butuh backend Worker)</button>')
     + '</div>'
-    + (sheetBisa ? "" : '<p class="small muted" style="margin:8px 0 0">Sheet dibuat oleh backend Worker di Drive Anda — saat ini backend yang tersambung bukan Worker, jadi tombol Sheet nonaktif.</p>')
+    + (sheetBisa ? "" : '<p class="small muted" style="margin:8px 0 0">Sheet dibuat dengan akun Google Anda (masuk dengan Google) — saat ini backend yang tersambung bukan Worker, jadi tombol Sheet nonaktif.</p>')
     + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+(rr.sheetUrl? ' · <a href="'+esc(rr.sheetUrl)+'" target="_blank" rel="noopener">Buka Sheet</a>':"")+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
   $("#lapBulan").addEventListener("change", ()=>{ lapBulanSel=$("#lapBulan").value; });
   $("#lapPdfBtn").addEventListener("click", ()=>buatLaporan("pdf", $("#lapBulan").value, $("#lapTgl").value));
