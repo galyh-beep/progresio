@@ -4520,6 +4520,14 @@ async function driveExportPdf(tok, id){
   }
   return await res.blob();
 }
+/* Simpan PDF laporan ke Drive (folder eviden bila diatur, bila tidak ke
+   akar Drive) supaya bisa dibuka lagi dari PWA lewat "Buka PDF" di riwayat
+   — sama seperti Sheet. Mengembalikan tautan tampilan Drive; gagal -> throw
+   (pemanggil yang memutuskan: PDF tetap terunduh di perangkat). */
+async function unggahPdfLaporan(tok, blob, nama){
+  const f = await driveUploadFile(tok, driveFolderVal(), { nama, mime:"application/pdf", blob });
+  return "https://drive.google.com/file/d/" + f.id + "/view";
+}
 async function terapkanRencana(tok, sid, sheetIds, rencana){
   if (rencana.sisip.length){
     await sheetsApi(tok, sid+":batchUpdate", { requests:rencana.sisip.map(s=>({ insertDimension:{ range:{ sheetId:sheetIds[s.tab], dimension:"ROWS", startIndex:s.row+1, endIndex:s.row+1+s.count }, inheritFromBefore:true } })) });
@@ -4564,7 +4572,13 @@ async function buatLaporanTemplate(kind, d){
   if (kind==="pdf"){
     const blob = await driveExportPdf(tok, sid);
     download(blob, namaBerkasLaporan(d.y, d.m, "pdf"));
-    return { jenis:"pdf", sheetUrl:url };
+    /* Simpan juga salinannya di Drive (folder yang sama dengan Sheet hasil)
+       supaya bisa dibuka lagi dari PWA. Gagal -> PDF tetap terunduh, hanya
+       tautan Buka PDF yang belum ada di riwayat. */
+    let pdfUrl = "";
+    try{ pdfUrl = await unggahPdfLaporan(tok, blob, namaBerkasLaporan(d.y, d.m, "pdf")); }
+    catch(err){ toast("PDF diekspor dari Sheet, tapi salinannya belum tersimpan di Drive ("+((err&&err.message)||err)+") - tautan Buka PDF belum ada di riwayat."); }
+    return { jenis:"pdf", sheetUrl:url, pdfUrl };
   }
   return { jenis:"sheet", sheetUrl:url };
 }
@@ -4599,6 +4613,7 @@ async function buatLaporan(kind, bulanKey, tgl){
       toast("Membuat laporan dari template...");
       const hasil = await buatLaporanTemplate(kind, d);
       const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:hasil.jenis, sheetUrl:hasil.sheetUrl||"" };
+      if (hasil.pdfUrl) item.pdfUrl = hasil.pdfUrl; /* tanpa pdfUrl, tautan lama (bila ada) dipertahankan Object.assign di bawah */
       if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
       SETTINGS.riwayatLaporan = riw.slice(0,12);
       saveStore(); renderLaporanCard();
@@ -4611,8 +4626,19 @@ async function buatLaporan(kind, bulanKey, tgl){
   if (kind==="pdf"){
     let logo = null;
     if (logoUrl){ logo = await ambilLogoJpeg(logoUrl); if (!logo) toast("Logo tidak bisa dimuat - laporan dibuat tanpa logo"); }
-    download(new Blob([lapPdfString(d, logo)], {type:"application/pdf"}), namaBerkasLaporan(y,m,"pdf"));
+    const pdfBlob = new Blob([lapPdfString(d, logo)], {type:"application/pdf"});
+    download(pdfBlob, namaBerkasLaporan(y,m,"pdf"));
     const item = { bulan:kunci, tgl:d.tgl, dibuat:Date.now(), jenis:"pdf" };
+    /* Simpan juga salinan PDF di Drive supaya bisa dibuka lagi dari PWA
+       ("Buka PDF" di riwayat, seperti "Buka Sheet"). Bila gagal (mis. izin
+       Drive belum diberikan), PDF tetap terunduh di perangkat — riwayat
+       tanpa tautan, dan pembuatan berikutnya bisa mengisi tautannya. */
+    try{
+      const tok = await sheetsEnsureToken();
+      item.pdfUrl = await unggahPdfLaporan(tok, pdfBlob, namaBerkasLaporan(y,m,"pdf"));
+    }catch(err){
+      toast("PDF diunduh, tapi salinannya belum tersimpan di Drive ("+((err&&err.message)||err)+") - tautan Buka PDF belum ada di riwayat.");
+    }
     if (idx>=0) riw[idx]=Object.assign({}, riw[idx], item); else riw.unshift(item);
     SETTINGS.riwayatLaporan = riw.slice(0,12);
     saveStore(); renderLaporanCard();
@@ -4676,6 +4702,8 @@ function gabungRiwayat(lokal, masuk){
     const baru = (Number(r.dibuat)||0) >= (Number(lama.dibuat)||0) ? Object.assign({}, r) : Object.assign({}, lama);
     if (!baru.sheetUrl && lama.sheetUrl) baru.sheetUrl = lama.sheetUrl;
     if (!baru.sheetUrl && r.sheetUrl) baru.sheetUrl = r.sheetUrl;
+    if (!baru.pdfUrl && lama.pdfUrl) baru.pdfUrl = lama.pdfUrl;
+    if (!baru.pdfUrl && r.pdfUrl) baru.pdfUrl = r.pdfUrl;
     peta[r.bulan] = baru;
   });
   return Object.values(peta).sort((a,b)=>(Number(b.dibuat)||0)-(Number(a.dibuat)||0)).slice(0,12);
@@ -4744,7 +4772,7 @@ function renderLaporanCard(){
         : '<button class="btn ghost" id="lapSheetBtn" style="flex:1;min-height:46px" disabled>Sheet (butuh backend Worker)</button>')
     + '</div>'
     + (sheetBisa ? "" : '<p class="small muted" style="margin:8px 0 0">Sheet dibuat dengan akun Google Anda (masuk dengan Google) — saat ini backend yang tersambung bukan Worker, jadi tombol Sheet nonaktif.</p>')
-    + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+(rr.sheetUrl? ' · <a href="'+esc(rr.sheetUrl)+'" target="_blank" rel="noopener">Buka Sheet</a>':"")+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
+    + (riw.length ? '<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><b>Laporan yang sudah dibuat</b>' + riw.map((rr,i)=>{ const pp=rr.bulan.split("-"); return '<div class="rowflex" style="margin-top:8px"><span class="grow small">'+BULAN[Number(pp[1])-1]+" "+pp[0]+" - disahkan "+fmtTgl(rr.tgl)+" - dibuat "+fmtTgl(dkey(new Date(rr.dibuat)))+(rr.sheetUrl? ' · <a href="'+esc(rr.sheetUrl)+'" target="_blank" rel="noopener">Buka Sheet</a>':"")+(rr.pdfUrl? ' · <a href="'+esc(rr.pdfUrl)+'" target="_blank" rel="noopener">Buka PDF</a>':"")+'</span><button class="btn plain" data-lapulang="'+i+'" style="min-height:40px;padding:8px 12px">Buat ulang</button></div>'; }).join("") + '</div>' : "");
   $("#lapBulan").addEventListener("change", ()=>{ lapBulanSel=$("#lapBulan").value; });
   $("#lapPdfBtn").addEventListener("click", ()=>buatLaporan("pdf", $("#lapBulan").value, $("#lapTgl").value));
   const li = $("#lapLogo");
@@ -5321,7 +5349,9 @@ async function driveEnsureToken(interactive){
    jadi berkas hasil unggah dimiliki akun Google pengguna sendiri. */
 async function driveUploadFile(token, folderId, pay){
   const boundary = "progresio-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  const meta = JSON.stringify({ name: pay.nama, parents: [folderId] });
+  const metaObj = { name: pay.nama };
+  if (folderId) metaObj.parents = [folderId]; /* tanpa folder -> akar Drive */
+  const meta = JSON.stringify(metaObj);
   const head = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta
     + "\r\n--" + boundary + "\r\nContent-Type: " + (pay.mime || "application/octet-stream") + "\r\n\r\n";
   const body = new Blob([head, pay.blob, "\r\n--" + boundary + "--"], { type: "multipart/related; boundary=" + boundary });
