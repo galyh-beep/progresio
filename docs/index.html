@@ -539,7 +539,7 @@
             <div class="mid"><b id="quarterLabel">Tenggat triwulan</b><span class="lbl" id="quarterSub">—</span></div>
             <button class="scorebox" id="scoreBox" aria-label="Lihat skor kesiapan"><div class="n" id="scoreNum">–</div><div class="t">skor kesiapan</div></button>
           </div>
-          <p class="small muted" style="margin:7px 2px 0">Skor kesiapan = hitungan Progresio dari bukti yang tercatat — <b>bukan predikat resmi</b>. Ketuk skor untuk rincian per RHK.</p>
+          <p class="small muted" style="margin:7px 2px 0">Skor kesiapan = hitungan Progresio dari bukti yang tercatat tiap bulan berjalan — entri tanpa bukti tidak menaikkan skor, dan skor ini <b>bukan predikat resmi</b>. Ketuk skor untuk rincian per RHK.</p>
 
           <div class="cdcard" id="cdCard"></div>
           <div class="card" id="cdPanel" style="padding:14px 16px"></div>
@@ -650,6 +650,7 @@
               <div class="rowflex"><h2 style="margin:0;color:#fff;font-size:20px">Skor kesiapan</h2></div>
               <div class="sub" style="color:#A9BED4;font-size:13px" id="skorPeriode">—</div>
               <div id="skorAlert" style="margin-top:8px"></div>
+              <div style="color:#A9BED4;font-size:13px;margin-top:8px;line-height:1.45">Skor naik bila tiap bulan berjalan punya minimal 1 bukti dukung per RHK. Entri tanpa bukti tidak menaikkan skor — lampirkan berkas atau tautan folder Drive sebagai bukti.</div>
             </div>
           </div>
           <button class="backbtn" data-back><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Kembali</button>
@@ -1249,7 +1250,11 @@ initJadwal();
 
 /* ---------------- Navigasi ---------------- */
 let currentTab = "today", lastTab = "today", selDay = TODAY_K, currentEntry = null;
+let currentView = "today"; // tampilan aktif persis, termasuk sub-tampilan (skor/pengaturan/entri)
+let syncNudgeVisible = false, syncNudgeTimer = null; // dideklarasikan di sini agar show() aman menyembunyikannya sejak boot
 function show(view){
+  currentView = view;
+  if (view!=="today") hideSyncNudgeSession(); // popup ajakan sinkron hanya di Hari ini, tidak menutupi tab lain (temuan uji Zee 2026-12-06)
   $$(".view").forEach(v=>v.classList.remove("active"));
   $("#view-"+view).classList.add("active");
   const tabMap = {today:"today", cal:"cal", rekap:"rekap", arsip:"arsip"};
@@ -1578,7 +1583,7 @@ function renderCal(){
     const dt=new Date(y,m,d), k=dkey(dt);
     let cls="day";
     const tgt = targetMenit(k);
-    const mins = ENTRIES.filter(e=>e.date===k).reduce((a,e)=>a+durasiEntry(e).menit,0);
+    const mins = menitPerHariTanpaGanda(ENTRIES.filter(e=>e.date===k)).total;
     const lb = liburCutiOn(k);
     if (lb) cls+=" libur";
     else if (tgt>0 && mins>=tgt) cls+=" full";
@@ -1621,7 +1626,7 @@ function renderCal(){
 function renderJadwal(){
   const el = $("#jadwalCard"); if(!el) return;
   const tgt = targetMenit(TODAY_K);
-  const mins = ENTRIES.filter(e=>e.date===TODAY_K).reduce((a,e)=>a+durasiEntry(e).menit,0);
+  const mins = menitPerHariTanpaGanda(ENTRIES.filter(e=>e.date===TODAY_K)).total;
   const pct = tgt? Math.min(100, Math.round(mins/tgt*100)) : 100;
   const lb = liburCutiOn(TODAY_K);
   el.innerHTML = '<p class="small muted" style="margin:6px 0 0">Senin–Kamis 07.30–16.00 · Jumat 07.30–16.30 · efektif <b>7 jam 30 menit/hari</b>. Ramadan: 6 jam 30 menit/hari. Akhir pekan &amp; hari libur/cuti tidak dihitung kekurangan; catatan akhir pekan tampil terpisah dan lembur satu hari tidak menutup hari lain.</p>'
@@ -1637,13 +1642,13 @@ function renderWeek(){
   let bars="", totM=0, totT=0;
   for(let i=0;i<7;i++){
     const d = new Date(mon); d.setDate(mon.getDate()+i); const k = dkey(d);
-    const tgt = targetMenit(k); const mins = ENTRIES.filter(e=>e.date===k).reduce((a,e)=>a+durasiEntry(e).menit,0);
+    const tgt = targetMenit(k); const mins = menitPerHariTanpaGanda(ENTRIES.filter(e=>e.date===k)).total;
     if (d<=TODAY){ totM+=mins; totT+=tgt; }
     const pct = tgt? Math.min(100, Math.round(mins/tgt*100)) : (mins?100:0);
     bars += '<div class="wb"><div class="col"><div class="fill '+(tgt===0?"none":pct>=100?"":"part")+'" style="height:'+pct+'%"></div></div><span>'+HARI_S[d.getDay()]+'</span><b>'+(tgt? Math.round(mins/60*10)/10+"j" : "—")+'</b></div>';
   }
   el.innerHTML = '<div class="weekbars">'+bars+'</div>'
-    + '<p class="small muted" style="margin:8px 0 0">Total tercatat '+fmtDurasi(totM)+' dari target '+fmtDurasi(totT)+' (Senin s.d. hari ini). Jam tumpang tindih antar-entri tidak digandakan dalam penilaian manual Anda — periksa entri yang jamnya bertumpuk.</p>';
+    + '<p class="small muted" style="margin:8px 0 0">Total tercatat '+fmtDurasi(totM)+' dari target '+fmtDurasi(totT)+' (Senin s.d. hari ini). Jam yang tumpang tindih antar-entri dihitung sekali, tidak digandakan.</p>';
 }
 /* ---------------- Pengaturan Jadwal (di tab Pengaturan) ----------------
    Meniru tab Jadwal versi Claude (patokan screenshot, WFH = Jumat): hari WFH
@@ -1771,9 +1776,14 @@ function ringkasBulanFor(y, m){
     if (isWfhDay(k)) wfh++; else kerja++;
   }
   const bln = ENTRIES.filter(e=>{ const d=parseKey(e.date); return d.getFullYear()===y && d.getMonth()===m; });
-  const menit = bln.reduce((a,e)=>a+durasiEntry(e).menit,0);
+  /* Jam tumpang tindih antar-entri dihitung sekali (temuan uji Zee
+     2026-12-06): interval per hari digabung seperti JKE laporan
+     (menitPerHariTanpaGanda), entri tanpa jam menyumbang durasinya apa
+     adanya. menitKantor di bawah = total − WFH, agar pisahan
+     WFH + Kantor selalu sama dengan total bulan. */
+  const menit = menitPerHariTanpaGanda(bln).total;
   const adaEstimasi = bln.some(e=>durasiEntry(e).estimasi);
-  const menitWfh = bln.filter(e=>e.mode==="WFH").reduce((a,e)=>a+durasiEntry(e).menit,0);
+  const menitWfh = menitPerHariTanpaGanda(bln.filter(e=>e.mode==="WFH")).total;
   const nWfh = bln.filter(e=>e.mode==="WFH").length;
   return { y, m, days, target, kerja, wfh, libur, weekend, menit, adaEstimasi, menitWfh, menitKantor: menit-menitWfh, nWfh, nKantor: bln.length-nWfh };
 }
@@ -1809,7 +1819,7 @@ function renderRekap(){
     const barCls = blnBukti===0 ? "none" : (blnBukti===1 ? "amber" : "");
     return '<div class="rhkrow"><div class="top"><span><span class="no">RHK '+r.id+'</span><br/><span class="nm">'+esc(r.name)+'</span></span><span style="margin-left:auto">'+status+'</span></div>'
       + '<div class="bar"><i class="'+barCls+'" style="width:'+(blnBukti===0?0:Math.max(12,pct))+'%"></i></div>'
-      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(es.reduce((a,e)=>a+durasiEntry(e).menit,0))+(adaEstimasi?' · sebagian estimasi':'')+' · bukti '+blnBukti+' dari 3 bulan</div></div>';
+      + '<div class="small muted">'+es.length+' entri · '+bukti+' bukti · '+es.reduce((a,e)=>a+(e.jumlah||1),0)+' '+esc(r.satuan||"satuan")+' · '+fmtDurasi(menitPerHariTanpaGanda(es).total)+(adaEstimasi?' · sebagian estimasi':'')+' · bukti '+blnBukti+' dari 3 bulan</div></div>';
   }).join("") + (unmappedN ? '<p class="small" style="color:var(--amber);margin:12px 0 0"><b>'+unmappedN+' entri belum terpetakan</b> di triwulan ini — buka entrinya, lalu pilih RHK di bagian Pemetaan ke RHK.</p>' : "");
   $("#copyRekap").onclick = ()=>{
     const lines = ["Rekap Triwulan "+q.num+" ("+q.start.getDate()+" "+BULAN[q.start.getMonth()]+" – "+q.end.getDate()+" "+BULAN[q.end.getMonth()]+" "+q.end.getFullYear()+")"];
@@ -1828,7 +1838,7 @@ function renderSkor(){
   $("#skorAlert").innerHTML = worst
     ? '<span class="chip '+chipCls+'">'+label+'</span>'
       + '<div style="color:#fff;font-weight:700;margin-top:9px;font-size:15px">RHK '+worst.r.id+' paling tertinggal ('+worst.s.pct+')</div>'
-      + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Mulai catat yang dikerjain hari ini, skornya naik sendiri.</div>'
+      + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Catat kerja hari ini sekalian lampirkan buktinya — skor naik dari bukti tiap bulan berjalan.</div>'
     : '<span class="chip amber">Belum ada RHK</span>'
       + '<div style="color:#fff;font-weight:700;margin-top:9px;font-size:15px">Skor belum bisa dihitung</div>'
       + '<div style="color:#A9BED4;font-size:13px;margin-top:2px">Tempel RHK dari SKP dulu lewat Pengaturan, lalu catat kerja harian.</div>';
@@ -2450,12 +2460,18 @@ function closeCatat(){ $("#scrim").classList.remove("open"); $("#catatSheet").cl
 $("#sheetClose").addEventListener("click", closeCatat);
 $("#scrim").addEventListener("click", closeCatat);
 
-function matchRHK(text){
+/* Skor pencocokan lokal: kata kunci RHK = 2 (sinyal yang disengaja),
+   kata panjang dari frasa rencana aksi = 0,5 (kosakata kebetulan — kata
+   kerja generik seperti "memverifikasi" ikut terhitung di sini). Skor
+   dikembalikan apa adanya supaya pemecahan catatan bisa membedakan
+   kecocokan jelas (>=2) dari fragmen lemah (<2). */
+function matchRHKScore(text){
   const t = " "+(text||"").toLowerCase()+" ";
   let best=null, bestScore=0;
   RHKS.forEach(r=>{ let s=0; r.kw.forEach(k=>{ if(t.includes(k)) s+=2; }); r.aksi.forEach(a=>{ a.toLowerCase().split(/\s+/).forEach(w=>{ if(w.length>4 && t.includes(w)) s+=0.5; }); }); if(s>bestScore){bestScore=s;best=r;} });
-  return bestScore>0 ? best : null; // tidak ada kata kunci cocok → null (belum terpetakan), bukan ditebak
+  return { r: bestScore>0 ? best : null, score: bestScore }; // tidak ada yang cocok → r null (belum terpetakan), bukan ditebak
 }
+function matchRHK(text){ return matchRHKScore(text).r; }
 function updateMatch(){
   const txt = $("#catatText").value;
   const auto = matchRHK(txt);
@@ -2899,6 +2915,32 @@ function splitKegiatan(txt){
   parts = parts.filter(s=>s.length>=8);
   return (parts.length>=2 ? parts : [txt]).slice(0,5); // satu pesan bisa berisi sampai 5 kegiatan
 }
+/* Pengetatan pemecahan lokal (temuan uji Zee 2026-12-06): satu catatan
+   bisa terpecah jadi fragmen yang kecocokannya hanya bertumpu kata kerja
+   generik (skor <2, tanpa kata kunci) — fragmen seperti itu TIDAK jadi
+   entri terpisah, melainkan digabung kembali ke draf kuat terdekat
+   (uraiannya disambung, tetap bisa diedit di kartu draf). Draf kuat =
+   hasil Gemini, atau pencocokan lokal berskor >=2 (minimal satu kata
+   kunci). Dua kegiatan sah dengan dua kecocokan jelas tetap terpecah.
+   Bila tidak ada draf kuat sama sekali, perilaku lama dipertahankan —
+   semua fragmen tampil sebagai draf untuk ditinjau pengguna. */
+function gabungFragmenLemah(drafts){
+  if (!drafts || drafts.length<2) return drafts;
+  const kuat = d => d.via==="gemini" || (d.skorLokal!=null && d.skorLokal>=2);
+  if (!drafts.some(kuat)) return drafts;
+  const sambung = (induk, frag)=>{
+    const t = (frag.uraian||"").trim();
+    if (t && !induk.uraian.includes(t)) induk.uraian = induk.uraian.replace(/…$/,"") + "; " + t.charAt(0).toLowerCase() + t.slice(1);
+  };
+  const hasil = []; let pending = [];
+  drafts.forEach(d=>{
+    if (kuat(d)){ pending.forEach(p=>sambung(d, p)); pending = []; hasil.push(d); }
+    else if (hasil.length) sambung(hasil[hasil.length-1], d);
+    else pending.push(d); // fragmen lemah sebelum draf kuat pertama: gabung ke draf kuat berikutnya
+  });
+  pending.forEach(p=>hasil.push(p)); // jaga-jaga; tak tercapai karena ada minimal satu draf kuat
+  return hasil;
+}
 function draftValid(d){ return jamValid(d.start, d.end).ok; }
 function renderDrafts(aiNote){
   const area = $("#draftArea"); if(!area) return;
@@ -2990,23 +3032,28 @@ $("#saveEntry").addEventListener("click", async ()=>{
       }catch(err){ f = null; geminiFail = err; }
     }
     if (!f){
-      const r = manual!==undefined ? (manual==="" ? null : rhkById(manual)) : matchRHK(seg);
+      const m = manual===undefined ? matchRHKScore(seg) : null;
+      const r = manual!==undefined ? (manual==="" ? null : rhkById(manual)) : m.r;
       const cap = seg ? seg.charAt(0).toUpperCase()+seg.slice(1) : "Kegiatan dengan bukti terlampir";
-      f = { uraian: cap.length>90 ? cap.slice(0,90)+"…" : cap, realisasi: r ? r.aksi[0] : "", jumlah:1, start:"", end:"", rhk: r ? r.id : null, aksi: r ? r.aksi[0] : "", keyakinan:null, via:"lokal" };
+      f = { uraian: cap.length>90 ? cap.slice(0,90)+"…" : cap, realisasi: r ? r.aksi[0] : "", jumlah:1, start:"", end:"", rhk: r ? r.id : null, aksi: r ? r.aksi[0] : "", keyakinan:null, via:"lokal", skorLokal: m ? m.score : null };
     }
     // validasi sisi kode: RHK karangan ditolak; jam manual pengguna menimpa AI
     if (f.rhk && !RHKS.some(r=>r.id===f.rhk)){ f.rhk = null; f.aksi = ""; }
     const rr = f.rhk ? rhkById(f.rhk) : null;
     drafts.push({ uraian:f.uraian || seg, realisasi:f.realisasi || "", jumlah:(f.jumlah!=null?f.jumlah:1), satuan: rr? (rr.satuan||"") : "",
       start: manualStart || f.start || "", end: manualEnd || f.end || "",
-      rhk:f.rhk, aksi:f.aksi, keyakinan:f.keyakinan, via:f.via, model:f.model||"", usage:f.usage||null });
+      rhk:f.rhk, aksi:f.aksi, keyakinan:f.keyakinan, via:f.via, model:f.model||"", usage:f.usage||null,
+      skorLokal:(f.skorLokal!=null?f.skorLokal:null) }); // hanya untuk gabungFragmenLemah; tidak ikut tersimpan ke entri
   }
   btn.disabled = false; btn.textContent = "Proses & buat draf";
   renderAiStatus();
   if (geminiFail){ const el = $("#aiStatus"); if (el){ el.className = "aistatus"; el.innerHTML = AI_ICON+'<span><b>Gemini tidak dipakai untuk catatan ini</b> — '+esc(jelaskanErrGemini(geminiFail))+' Draf di bawah hasil pencocokan lokal di perangkat; periksa dan petakan manual bila perlu.</span>'; } }
-  DRAFTS = drafts;
+  /* Fragmen lemah hasil pecahan lokal digabung kembali (temuan uji Zee
+     2026-12-06) — kecuali pengguna memilih RHK manual untuk seluruh
+     catatan; pilihan manual tidak diubah. */
+  DRAFTS = manual===undefined ? gabungFragmenLemah(drafts) : drafts;
   renderDrafts();
-  toast(drafts.length>1 ? drafts.length+" kegiatan terbaca — periksa drafnya, lengkapi jam, lalu simpan" : "Draf dibuat — lengkapi jamnya, lalu simpan");
+  toast(DRAFTS.length>1 ? DRAFTS.length+" kegiatan terbaca — periksa drafnya, lengkapi jam, lalu simpan" : "Draf dibuat — lengkapi jamnya, lalu simpan");
 });
 
 /* ---------------- Pengaturan & Wizard ---------------- */
@@ -5762,9 +5809,11 @@ function gasAutoSync(){ if (gasUrlVal() && gasSessionValid() && dataMode!=="samp
    tersinkron”; sinkron terakhir berhasil = “Tersinkron …” dengan waktu
    relatif dari cap waktu mesinnya (rep.ts; laporan lama tanpa ts memakai
    teks waktunya sendiri). Ketuk chip → kartu Koneksi di Pengaturan.
-   Pengingat lembut SATU KALI muncul setelah entri pertama tersimpan bila
-   belum masuk & belum pernah sinkron; Tutup/Hubungkan menandai
-   SETTINGS.syncNudgeDone sehingga tidak pernah muncul lagi. */
+   Pengingat lembut muncul setelah entri tersimpan bila belum masuk &
+   belum pernah sinkron — hanya di tab Hari ini dan sembunyi sendiri
+   sesudah 30 detik atau saat pindah tampilan (temuan uji Zee
+   2026-12-06); Tutup/Hubungkan menandai SETTINGS.syncNudgeDone
+   sehingga tidak pernah muncul lagi. */
 function relTimeStr(ts){
   const s = Math.max(0, (Date.now()-ts)/1000);
   if (s<60) return "baru saja";
@@ -5837,7 +5886,7 @@ function openSyncSettings(){
   show("set"); renderSettings();
   requestAnimationFrame(()=>{ const gc = $("#gasCard"); if (gc) gc.scrollIntoView({ behavior:"smooth", block:"start" }); });
 }
-let syncNudgeVisible = false;
+/* syncNudgeVisible & syncNudgeTimer dideklarasikan di bagian Navigasi. */
 function renderSyncNudge(){
   const n = $("#syncNudge"); if (!n) return;
   if (!syncNudgeVisible){ n.classList.remove("show"); n.innerHTML = ""; return; }
@@ -5849,15 +5898,27 @@ function renderSyncNudge(){
 }
 function dismissSyncNudge(){
   SETTINGS.syncNudgeDone = true; saveStore();
+  hideSyncNudgeSession();
+}
+/* Sembunyi untuk sesi ini saja (pindah tampilan / waktu tampil habis):
+   syncNudgeDone TIDAK dipasang — ajakan boleh muncul lagi sesudah simpan
+   entri berikutnya di tab Hari ini. Berhenti permanen hanya lewat
+   Tutup/Hubungkan (dismissSyncNudge). */
+function hideSyncNudgeSession(){
+  clearTimeout(syncNudgeTimer); syncNudgeTimer = null;
+  if (!syncNudgeVisible) return;
   syncNudgeVisible = false; renderSyncNudge(); renderConnBanner();
 }
 function maybeShowSyncNudge(){
   if (SETTINGS.syncNudgeDone || gasSessionValid() || SETTINGS.lastSync || dataMode==="sample") return;
   if (connAlertState()) return; // jangan menumpuk dua ajakan masuk: spanduk koneksi sedang tampil
+  if (currentView!=="today") return; // hanya di Hari ini — tidak menutupi konten bawah tab lain (temuan uji Zee 2026-12-06)
   syncNudgeVisible = true; renderSyncNudge(); renderConnBanner();
+  clearTimeout(syncNudgeTimer);
+  syncNudgeTimer = setTimeout(hideSyncNudgeSession, 30000); // sembunyi sendiri sesudah 30 detik
 }
 function hideSyncNudgeIfSynced(){
-  if (syncNudgeVisible && gasSessionValid()){ syncNudgeVisible = false; renderSyncNudge(); }
+  if (syncNudgeVisible && gasSessionValid()) hideSyncNudgeSession();
 }
 function renderGasCard(){
   const z = $("#gasCard"); if (!z) return;
