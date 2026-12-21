@@ -1032,7 +1032,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1067,6 +1067,7 @@ function jadwalPayload(){
   return { wfh:(SETTINGS.hariWfh||[]).slice(),
     ramadan: ramadanList().map(r=>({ label:r.label||"", start:r.start, end:r.end })),
     libur: LIBUR.map(l=>({ date:l.date, label:l.label||"", tipe:l.tipe||"libur", resmi:!!l.resmi })),
+    jangkar: jangkarBelumDicatatK(),
     diubahPada: SETTINGS.jadwalDiubahPada||0 };
 }
 /* Daftar libur resmi: 25 entri SKB 3 Menteri 2026 + 26 entri 2027 (screenshot
@@ -1187,7 +1188,7 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} }, s.settings);
   /* Migrasi logo (2026-12-01): tautan lama yang belum punya stempel diberi
      stempel sekarang, supaya bisa didorong ke server pada sinkron berikut. */
   if (SETTINGS.logoInstansi && !SETTINGS.logoDiubahPada) SETTINGS.logoDiubahPada = Date.now();
@@ -1223,7 +1224,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -1335,15 +1336,32 @@ const TW4_HOLIDAYS = [
   {date:"2027-01-05", label:"Hari libur"}
 ];
 const TW4_HOL_SET = new Set(TW4_HOLIDAYS.map(h=>h.date));
-/* Hari kerja Triwulan IV yang BELUM punya entri: pindai 1 Oktober 2026
-   sampai hari ini; hanya Senin–Jumat, dikurangi libur/cuti menurut
-   Pengaturan Jadwal (LIBUR — termasuk preload 24–25 Des 2026, 1 Jan
-   2027, 5 Jan 2027). Penanda WFH tidak mengeluarkan hari — WFH tetap
-   hari kerja. Sumbernya entri lokal di perangkat ini. */
+/* Jangkar "Belum dicatat" (keputusan Ardian 21 Des 2026): penghitungan
+   hari kerja kosong mulai dari awal periode aktif — bawaan 1 Januari
+   2027, karena fase sekarang persiapan periode 2027 dan TW IV 2026
+   memang belum diisi. Tanggalnya bisa diubah di Pengaturan Jadwal dan
+   ikut pindah tiap ganti periode; nilai tidak sah kembali ke bawaan. */
+const JANGKAR_BAWAAN = "2027-01-01";
+function jangkarBelumDicatatK(){
+  const k = SETTINGS.jangkarBelumDicatat;
+  if (typeof k==="string" && /^\d{4}-\d{2}-\d{2}$/.test(k)){
+    const d = parseKey(k);
+    if (!isNaN(d) && dkey(d)===k) return k;
+  }
+  return JANGKAR_BAWAAN;
+}
+/* Hari kerja yang BELUM punya entri: pindai dari tanggal jangkar sampai
+   hari ini; hanya Senin–Jumat, dikurangi libur/cuti menurut Pengaturan
+   Jadwal (LIBUR). Penanda WFH tidak mengeluarkan hari — WFH tetap hari
+   kerja. Sumbernya entri lokal di perangkat ini. Sebelum tanggal
+   jangkar tercapai daftarnya kosong (panel menampilkan pesan tanggal
+   mulainya, bukan angka nol). */
 function hariBelumDicatat(){
   const out = [];
+  const jangkar = jangkarBelumDicatatK();
+  if (TODAY_K < jangkar) return out;
   const ada = new Set(ENTRIES.map(e=>e.date));
-  const d = parseKey("2026-10-01");
+  const d = parseKey(jangkar);
   while (d <= TODAY){
     const k = dkey(d);
     if (isWorkday(d) && !liburCutiOn(k) && !ada.has(k)) out.push(k);
@@ -1415,10 +1433,13 @@ function renderCdPanel(){
       + '</ul><p class="small muted" style="margin:6px 0 0">Sabtu &amp; Minggu juga tidak dihitung. Libur/cuti lain yang Anda tandai sendiri di Pengaturan Jadwal tidak mengubah hitungan panel ini.</p></div>';
   } else {
     h += '<div class="cdtabpanel">';
-    if (!kosongList.length){
-      h += '<p class="small muted" style="margin:8px 0 0">Semua hari kerja Triwulan IV sejak 1 Oktober 2026 sampai hari ini sudah punya entri — tidak ada hari kerja yang kosong.</p>';
+    const jangkarK = jangkarBelumDicatatK();
+    if (TODAY_K < jangkarK){
+      h += '<p class="small muted" style="margin:8px 0 0">Penghitungan hari belum dicatat mulai <b style="color:var(--ink)">'+esc(fmtTglPanjang(jangkarK))+'</b>. Hari kerja sebelum tanggal itu tidak dihitung sebagai hari kosong. Tanggal mulainya bisa diubah di Pengaturan › Pengaturan Jadwal.</p>';
+    } else if (!kosongList.length){
+      h += '<p class="small muted" style="margin:8px 0 0">Semua hari kerja sejak '+esc(fmtTglPanjang(jangkarK))+' sampai hari ini sudah punya entri — tidak ada hari kerja yang kosong.</p>';
     } else {
-      h += '<p class="small muted" style="margin:6px 0 2px"><b style="color:var(--ink)">'+kosongList.length+' hari kerja</b> sejak 1 Oktober 2026 belum punya entri — hanya Senin–Jumat, di luar libur/cuti menurut Pengaturan Jadwal. Ketuk <b style="color:var(--ink)">Catat</b> untuk mengisi tanggal itu; entri di tanggal lain tidak berubah.</p>';
+      h += '<p class="small muted" style="margin:6px 0 2px"><b style="color:var(--ink)">'+kosongList.length+' hari kerja</b> sejak '+esc(fmtTglPanjang(jangkarK))+' belum punya entri — hanya Senin–Jumat, di luar libur/cuti menurut Pengaturan Jadwal. Ketuk <b style="color:var(--ink)">Catat</b> untuk mengisi tanggal itu; entri di tanggal lain tidak berubah.</p>';
       let bln = "";
       kosongList.forEach(k=>{
         const d = parseKey(k); const bk = BULAN[d.getMonth()]+" "+d.getFullYear();
@@ -1690,6 +1711,11 @@ function renderJadwalSettings(){
     + '<button class="btn primary" id="liburAdd" type="button" style="margin-top:12px;min-height:46px;width:100%">Tambahkan</button>'
     + '<label style="display:flex;gap:9px;align-items:center;margin-top:14px;font-size:15px;cursor:pointer"><input type="checkbox" id="liburLewat"'+(showPast?" checked":"")+' style="width:19px;height:19px;flex:none"/> Tampilkan yang sudah lewat</label>'
     + (list.length ? list.map(l=>'<div class="switchrow"><span class="grow"><b style="font-size:15px">'+fmtTglPanjang(l.date)+'</b><br/><span class="small muted">'+esc(l.label)+' · '+jenisLabel(l.tipe)+(l.resmi?' (resmi)':'')+'</span></span><button class="linkbtn" data-libur-del="'+l.date+'" style="color:var(--red)">Hapus</button></div>').join("") : '<p class="small muted" style="margin-top:10px">'+(showPast ? "Belum ada hari libur/cuti yang ditandai." : "Tidak ada entri mendatang — centang “Tampilkan yang sudah lewat” untuk melihat semuanya.")+'</p>');
+  /* 4 — Awal periode pencatatan (jangkar "Belum dicatat") */
+  h += '<div class="secttl" style="margin-top:18px">Awal periode pencatatan</div>'
+    + '<p class="small muted" style="margin:0">Daftar “Belum dicatat” di tab Hari ini hanya menghitung hari kerja kosong sejak tanggal ini. Hari sebelum tanggal ini tidak dianggap kosong. Ganti tanggalnya tiap awal periode baru.</p>'
+    + '<div class="field"><label for="jangkarInput">Hitung hari belum dicatat mulai tanggal ini</label><input type="date" id="jangkarInput" value="'+jangkarBelumDicatatK()+'"/></div>'
+    + '<button class="btn ghost" id="jangkarSave" type="button" style="min-height:44px;width:100%">Simpan tanggal mulai</button>';
   el.innerHTML = h;
   wrapCardAcc(el, "setJadwal");
   /* --- ikat WFH rutin --- */
@@ -1699,6 +1725,14 @@ function renderJadwalSettings(){
     jadwalChanged(); renderJadwalSettings(); renderCal();
     if (hasil.asing.length) toast("Hari WFH tersimpan: "+(hasil.hari.join(", ")||"—")+" · tidak dikenali & diabaikan: "+hasil.asing.join(", "));
     else toast(hasil.hari.length ? "Hari WFH tersimpan: "+hasil.hari.join(", ") : "Hari WFH dikosongkan — tidak ada hari WFH rutin");
+  });
+  /* --- ikat jangkar "Belum dicatat" --- */
+  el.querySelector("#jangkarSave").addEventListener("click", ()=>{
+    const v = el.querySelector("#jangkarInput").value;
+    if (!v){ toast("Pilih dulu tanggal mulainya"); return; }
+    SETTINGS.jangkarBelumDicatat = v;
+    jadwalChanged(); renderJadwalSettings(); renderCountdown();
+    toast("Hari belum dicatat dihitung mulai "+fmtTglPanjang(v));
   });
   /* --- ikat periode Ramadan --- */
   const ramAdd = el.querySelector("#ramAdd");
@@ -5770,6 +5804,7 @@ async function syncNow(opts){
       if (Array.isArray(sj.wfh)) SETTINGS.hariWfh = sj.wfh.slice();
       if (Array.isArray(sj.ramadan) && sj.ramadan.length) SETTINGS.periodeRamadan = sj.ramadan.map(r=>({ label:r.label||"", start:r.start, end:r.end }));
       if (Array.isArray(sj.libur)) LIBUR = sj.libur.map(l=>({ date:l.date, label:l.label||"", tipe:l.tipe||"libur", resmi:!!l.resmi }));
+      if (typeof sj.jangkar==="string" && /^\d{4}-\d{2}-\d{2}$/.test(sj.jangkar)) SETTINGS.jangkarBelumDicatat = sj.jangkar;
       SETTINGS.jadwalDiubahPada = sj.diubahPada||0;
       SETTINGS.liburResmiDimuat = true;
     }
