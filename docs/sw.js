@@ -1,9 +1,18 @@
-/* Progresio service worker v1.
-   Offline hanya untuk shell aplikasi (halaman + manifest + ikon).
-   Navigasi memakai network-first supaya update aplikasi selalu mengalir;
-   bila offline, halaman terakhir yang tersimpan yang tampil.
-   API Worker/GAS dan semua lintas-origin tidak disentuh. */
-const CACHE = 'progresio-v1';
+/* Progresio service worker v2.
+
+ Offline hanya untuk shell aplikasi (halaman + manifest + ikon).
+
+ Navigasi memakai network-first supaya update aplikasi selalu mengalir;
+ bila offline, halaman terakhir yang tersimpan yang tampil.
+
+ Aset shell (manifest + ikon) memakai stale-while-revalidate: tampil
+ seketika dari cache, lalu diperbarui dari jaringan di latar belakang,
+ supaya ikon/manifest baru tidak tertahan cache lama selamanya.
+
+ API Worker/GAS dan semua lintas-origin tidak disentuh. */
+
+const CACHE = 'progresio-v2';
+
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png'];
 
 self.addEventListener('install', (e) => {
@@ -35,14 +44,17 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(
-    caches.match(e.request).then(
-      (hit) =>
-        hit ||
-        fetch(e.request).then((r) => {
-          const c = r.clone();
-          caches.open(CACHE).then((cc) => cc.put(e.request, c));
+    caches.match(e.request).then((hit) => {
+      const network = fetch(e.request)
+        .then((r) => {
+          if (r.ok) {
+            const c = r.clone();
+            caches.open(CACHE).then((cc) => cc.put(e.request, c));
+          }
           return r;
         })
-    )
+        .catch(() => hit);
+      return hit || network;
+    })
   );
 });
