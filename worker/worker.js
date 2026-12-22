@@ -2488,32 +2488,175 @@ async function kirimPengingatTenggat_(env) {
              keluar: {profil, rhks, entri, waktuServer} untuk menimpa /
              menggabungkan data lokal PWA. Server adalah sumber kebenaran. */
 /* ==================== PENGATURAN JADWAL (WFH / Ramadan / libur) ============ */
+/* Sinkron pengaturan penting (Tahap 1, keputusan 3A): per butir
+   last-write-wins di Pengaturan_Sistem kunci PENGATURAN_SINKRON (JSON).
+   Hanya butir daftar putih di bawah; token bot, chat ID, kunci Gemini,
+   sesi, dan PIN tidak pernah diterima/dikembalikan lewat jalur ini.
+   Migrasi: nilai tanpa stempel (pada=0) hanya menjadi benih bila butir
+   server masih kosong dan nilainya bukan bawaan — perangkat baru yang
+   masih bawaan tidak menimpa server. Penghapusan eksplisit adalah nilai
+   kosong/false/0 berstempel lebih baru. Stempel sama tidak menimpa. */
+const PENGATURAN_SINKRON_BAWAAN_ = {
+  folderDrive: '', templateLaporan: { id: '', judul: '' }, kotaPengesahan: 'Jambi',
+  tema: 'sistem', modelUtama: AI_MODELS[0], batasBiaya: '',
+  telegramOn: false, remindH3: true, remindH1: true,
+};
+const PENGATURAN_SINKRON_KUNCI_ = Object.keys(PENGATURAN_SINKRON_BAWAAN_);
+function normalisasiNilaiPengaturan_(k, v) {
+  if (k === 'folderDrive') {
+    if (typeof v !== 'string') return undefined;
+    const m = v.trim().match(/\/folders\/([A-Za-z0-9_-]+)/);
+    const id = m ? m[1] : v.trim();
+    return id === '' || /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : undefined;
+  }
+  if (k === 'templateLaporan') {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+    if (typeof v.id !== 'string' || (v.judul != null && typeof v.judul !== 'string')) return undefined;
+    const m = v.id.trim().match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/);
+    const id = m ? m[1] : v.id.trim();
+    if (id !== '' && !/^[A-Za-z0-9_-]{10,}$/.test(id)) return undefined;
+    return { id: id, judul: id ? String(v.judul || '').trim().slice(0, 200) : '' };
+  }
+  if (k === 'kotaPengesahan') return typeof v === 'string' ? v.trim().slice(0, 80) : undefined;
+  if (k === 'tema') return ['terang', 'gelap', 'sistem'].includes(v) ? v : undefined;
+  if (k === 'modelUtama') return AI_MODELS.includes(v) ? v : undefined;
+  if (k === 'batasBiaya') {
+    if (v === '' || v == null) return '';
+    const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
+    return isFinite(n) && n >= 0 && n <= 100000 ? n : undefined;
+  }
+  if (k === 'telegramOn' || k === 'remindH3' || k === 'remindH1') return typeof v === 'boolean' ? v : undefined;
+  return undefined;
+}
+function samaNilaiPengaturan_(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function sanitasiPengaturanSinkron_(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  for (const k of PENGATURAN_SINKRON_KUNCI_) {
+    const item = obj[k];
+    if (!item || typeof item !== 'object' || Array.isArray(item) || !('nilai' in item)) continue;
+    const pada = Number(item.pada);
+    if (!isFinite(pada) || pada < 0) continue;
+    const nilai = normalisasiNilaiPengaturan_(k, item.nilai);
+    if (nilai === undefined) continue;
+    out[k] = { nilai: nilai, pada: Math.floor(pada) };
+  }
+  return out;
+}
+function gabungPengaturanSinkron_(lama, masuk, sekarang) {
+  const gabung = sanitasiPengaturanSinkron_(lama);
+  const diterima = [];
+  if (!masuk || typeof masuk !== 'object' || Array.isArray(masuk)) return { gabung: gabung, diterima: diterima, berubah: false };
+  const kini = isFinite(Number(sekarang)) && Number(sekarang) > 0 ? Math.floor(Number(sekarang)) : Date.now();
+  for (const k of PENGATURAN_SINKRON_KUNCI_) {
+    const item = masuk[k];
+    if (!item || typeof item !== 'object' || Array.isArray(item) || !('nilai' in item)) continue;
+    let pada = Number(item.pada);
+    if (!isFinite(pada) || pada < 0) continue;
+    pada = Math.min(Math.floor(pada), kini);
+    const nilai = normalisasiNilaiPengaturan_(k, item.nilai);
+    if (nilai === undefined) continue;
+    const lamaItem = gabung[k];
+    if (lamaItem) {
+      if (pada <= lamaItem.pada) continue;
+    } else if (pada === 0 && samaNilaiPengaturan_(nilai, PENGATURAN_SINKRON_BAWAAN_[k])) {
+      continue;
+    }
+    gabung[k] = { nilai: nilai, pada: pada };
+    diterima.push(k);
+  }
+  return { gabung: gabung, diterima: diterima, berubah: diterima.length > 0 };
+}
+async function bacaPengaturanSinkron_(env) {
+  const mentah = await ambilPengaturan_(env, 'PENGATURAN_SINKRON', '');
+  if (!mentah) return {};
+  try { return sanitasiPengaturanSinkron_(JSON.parse(mentah)); } catch (_) { return {}; }
+}
+async function simpanPengaturanSinkron_(env, masuk) {
+  const lama = await bacaPengaturanSinkron_(env);
+  const hasil = gabungPengaturanSinkron_(lama, masuk, Date.now());
+  if (!hasil.berubah) return { disimpan: false, diterima: [] };
+  /* Cerminkan butir yang benar-benar diterima ke kunci operasional yang
+     sudah dipakai server, supaya sinkronnya berdampak nyata. Cermin
+     ditulis dulu: bila gagal, keadaan sinkron belum berubah dan sinkron
+     berikutnya mencoba lagi; kegagalan ini tidak menggagalkan sinkron
+     inti (ditangkap pemanggil). */
+  for (const k of hasil.diterima) {
+    const nilai = hasil.gabung[k].nilai;
+    if (k === 'folderDrive') await tulisPengaturan_(env, 'DRIVE_ROOT_FOLDER_ID', nilai, 'Folder induk eviden Drive (dari sinkron pengaturan aplikasi)');
+    else if (k === 'modelUtama') await tulisPengaturan_(env, 'Model_Utama', nilai, 'Model Gemini utama (dari sinkron pengaturan aplikasi)');
+    else if (k === 'remindH3') await tulisPengaturan_(env, 'Pengingat_H-3', nilai ? 'YA' : 'TIDAK', 'Pengingat tenggat H-3 (dari sinkron pengaturan aplikasi)');
+    else if (k === 'remindH1') await tulisPengaturan_(env, 'Pengingat_H-1', nilai ? 'YA' : 'TIDAK', 'Pengingat tenggat H-1 (dari sinkron pengaturan aplikasi)');
+  }
+  await tulisPengaturan_(env, 'PENGATURAN_SINKRON', JSON.stringify(hasil.gabung), 'Pengaturan penting tersinkron per butir (Tahap 1)');
+  return { disimpan: true, diterima: hasil.diterima };
+}
 /* Jadwal tersimpan di Pengaturan_Sistem sebagai JSON (satu kunci per bagian)
    + stempel diubahPada untuk last-write-wins antar perangkat. PWA mengirim
    jadwal pada syncPush dan membaca jadwal dari syncPull. */
+
 async function bacaJadwal_(env) {
-  const baca = async (kunci) => {
-    try { const v = JSON.parse(await ambilPengaturan_(env, kunci, '') || 'null'); return Array.isArray(v) ? v : null; }
-    catch (e) { return null; }
+  const [wfh, ramadan, libur, diubah, jangkar, jangkarPada] = await Promise.all([
+    ambilPengaturan_(env, 'JADWAL_WFH', ''),
+    ambilPengaturan_(env, 'JADWAL_RAMADAN', ''),
+    ambilPengaturan_(env, 'JADWAL_LIBUR', ''),
+    ambilPengaturan_(env, 'JADWAL_DIUBAH', '0'),
+    ambilPengaturan_(env, 'JADWAL_JANGKAR', ''),
+    ambilPengaturan_(env, 'JADWAL_JANGKAR_PADA', '0'),
+  ]);
+  const jangkarSah = typeof jangkar === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(jangkar) && kunciTanggal_(jangkar) === jangkar ? jangkar : '';
+  if (!wfh && !ramadan && !libur && !jangkarSah) return null;
+  const parse = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : null; } catch (_) { return null; } };
+  return {
+    wfh: wfh ? parse(wfh) : null,
+    ramadan: ramadan ? parse(ramadan) : null,
+    libur: libur ? parse(libur) : null,
+    diubahPada: Number(diubah) || 0,
+    jangkar: jangkarSah,
+    jangkarPada: Number(jangkarPada) || 0,
   };
-  const wfh = await baca('JADWAL_WFH');
-  const ramadan = await baca('JADWAL_RAMADAN');
-  const libur = await baca('JADWAL_LIBUR');
-  if (wfh === null && ramadan === null && libur === null) return null;
-  return { wfh: wfh || [], ramadan: ramadan || [], libur: libur || [],
-    diubahPada: String(await ambilPengaturan_(env, 'JADWAL_DIUBAH', '') || '') };
 }
+
 async function simpanJadwal_(env, j) {
   if (!j || typeof j !== 'object') return false;
-  const stempelBaru = String(j.diubahPada || '');
-  if (!stempelBaru) return false;
-  const stempelLama = String(await ambilPengaturan_(env, 'JADWAL_DIUBAH', '') || '');
-  if (stempelLama && stempelBaru <= stempelLama) return false;
-  if (Array.isArray(j.wfh)) await tulisPengaturan_(env, 'JADWAL_WFH', JSON.stringify(j.wfh), 'Hari WFH rutin (pengaturan Jadwal)');
-  if (Array.isArray(j.ramadan)) await tulisPengaturan_(env, 'JADWAL_RAMADAN', JSON.stringify(j.ramadan), 'Periode Ramadan (pengaturan Jadwal)');
-  if (Array.isArray(j.libur)) await tulisPengaturan_(env, 'JADWAL_LIBUR', JSON.stringify(j.libur), 'Hari libur dan cuti (pengaturan Jadwal)');
-  await tulisPengaturan_(env, 'JADWAL_DIUBAH', stempelBaru, 'Stempel perubahan pengaturan Jadwal (last-write-wins)');
-  return true;
+  const kini = Date.now();
+  let tersimpan = false;
+  /* Jangkar "Belum dicatat" digabung dengan stempelnya sendiri, terpisah
+     dari stempel jadwal WFH/Ramadan/libur, supaya perubahan jadwal di
+     satu perangkat tidak menimpa jangkar yang lebih baru dari perangkat
+     lain. Tanpa stempel hanya menjadi benih bila server belum punya
+     jangkar dan nilainya bukan bawaan 2027-01-01. */
+  const jangkar = typeof j.jangkar === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.jangkar) && kunciTanggal_(j.jangkar) === j.jangkar ? j.jangkar : '';
+  if (jangkar) {
+    let pada = Number(j.jangkarPada);
+    if (!isFinite(pada) || pada < 0) pada = 0;
+    pada = Math.min(Math.floor(pada), kini);
+    const [lama, lamaPadaMentah] = await Promise.all([
+      ambilPengaturan_(env, 'JADWAL_JANGKAR', ''),
+      ambilPengaturan_(env, 'JADWAL_JANGKAR_PADA', '0'),
+    ]);
+    const lamaSah = typeof lama === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lama) && kunciTanggal_(lama) === lama ? lama : '';
+    const lamaPada = Number(lamaPadaMentah) || 0;
+    const terima = lamaSah ? pada > lamaPada : (pada > 0 || jangkar !== '2027-01-01');
+    if (terima) {
+      await tulisPengaturan_(env, 'JADWAL_JANGKAR', jangkar, 'Tanggal jangkar Belum dicatat');
+      await tulisPengaturan_(env, 'JADWAL_JANGKAR_PADA', String(pada), 'Stempel perubahan jangkar Belum dicatat');
+      tersimpan = true;
+    }
+  }
+  const stampBaru = Number(j.diubahPada) || 0;
+  if (!stampBaru) return tersimpan;
+  const stampLama = Number(await ambilPengaturan_(env, 'JADWAL_DIUBAH', '0')) || 0;
+  if (stampBaru <= stampLama) return tersimpan;
+  let adaBagian = false;
+  if (Array.isArray(j.wfh)) { await tulisPengaturan_(env, 'JADWAL_WFH', JSON.stringify(j.wfh), 'Hari WFH mingguan'); adaBagian = true; }
+  if (Array.isArray(j.ramadan)) { await tulisPengaturan_(env, 'JADWAL_RAMADAN', JSON.stringify(j.ramadan), 'Periode Ramadan'); adaBagian = true; }
+  if (Array.isArray(j.libur)) { await tulisPengaturan_(env, 'JADWAL_LIBUR', JSON.stringify(j.libur), 'Libur/cuti'); adaBagian = true; }
+  if (adaBagian) {
+    await tulisPengaturan_(env, 'JADWAL_DIUBAH', String(Math.min(Math.floor(stampBaru), kini)), 'Stempel perubahan jadwal');
+    tersimpan = true;
+  }
+  return tersimpan;
 }
 /* Logo laporan tersimpan di Pengaturan_Sistem (tautan + stempel, pola yang
    sama seperti jadwal): last-write-wins antar perangkat. Hanya tautannya
@@ -2600,10 +2743,12 @@ async function sinkronDorong_(env, body) {
   try { logoDisimpan = await simpanLogo_(env, body.logo); } catch (e) { /* logo gagal simpan tidak boleh menggagalkan sinkron */ }
   let riwayatDisimpan = false;
   try { riwayatDisimpan = await simpanRiwayat_(env, body.riwayat); } catch (e) { /* riwayat gagal simpan tidak boleh menggagalkan sinkron */ }
+  let pengaturanDisimpan = false;
+  try { pengaturanDisimpan = (await simpanPengaturanSinkron_(env, body.pengaturan)).disimpan; } catch (e) { /* pengaturan gagal simpan tidak boleh menggagalkan sinkron inti */ }
   try {
     await sheetsValuesUpdate_(env, `${SHEET_DASH_}!B7`, [[stempel_()]]);
   } catch (e) { /* dashboard boleh belum ada */ }
-  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan }, logo: { disimpan: logoDisimpan }, riwayat: { disimpan: riwayatDisimpan },
+  return { hasilEntri, rhks: rhksOut, profil: profilOut, jadwal: { disimpan: jadwalDisimpan }, logo: { disimpan: logoDisimpan }, riwayat: { disimpan: riwayatDisimpan }, pengaturan: { disimpan: pengaturanDisimpan },
     waktuServer: stempel_(),
     ringkasan: { diterima: daftar.length,
       berhasil: hasilEntri.filter((h) => h.status === 'tersimpan').length } };
@@ -2618,7 +2763,8 @@ async function sinkronTarik_(env, body) {
   const jadwal = await bacaJadwal_(env);
   const logo = await bacaLogo_(env);
   const riwayat = await bacaRiwayat_(env);
-  return { profil, rhks, entri, arsip, jadwal, logo, riwayat, waktuServer: stempel_(),
+  const pengaturan = await bacaPengaturanSinkron_(env);
+  return { profil, rhks, entri, arsip, jadwal, logo, riwayat, pengaturan, waktuServer: stempel_(),
     modelUrutan: urutanModel_(env, dariSheet) };
 }
 

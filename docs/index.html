@@ -732,7 +732,7 @@
             </button>
             <div class="accbody closed" data-accbody="setData">
             <p class="small muted" id="storageStatus" style="margin:6px 0 6px">—</p>
-            <p class="small muted" style="margin:0">Entri, RHK, profil, dan pengaturan — termasuk kunci GAS/Gemini, ID folder Drive tujuan eviden, dan token Telegram — tersimpan di localStorage perangkat ini dan dimuat lagi saat aplikasi dibuka. Lampiran tersimpan sebagai metadata (nama, ukuran, tipe) plus thumbnail kecil untuk foto; isi berkasnya perlu dilampirkan ulang setelah aplikasi dibuka kembali.</p>
+            <p class="small muted" style="margin:0">Entri, RHK, profil, dan pengaturan — termasuk kunci GAS/Gemini, ID folder Drive tujuan eviden, dan token Telegram — tersimpan di localStorage perangkat ini dan dimuat lagi saat aplikasi dibuka; sebagian pengaturan ikut tersinkron pada sinkron berikutnya, sedangkan kunci, token, dan sesi tetap di perangkat ini. Lampiran tersimpan sebagai metadata (nama, ukuran, tipe) plus thumbnail kecil untuk foto; isi berkasnya perlu dilampirkan ulang setelah aplikasi dibuka kembali.</p>
             <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
               <button class="btn ghost" id="clearEntriesBtn" style="flex:1;min-height:46px">Kosongkan entri</button>
               <button class="btn danger" id="resetSampleBtn" style="flex:1;min-height:46px">Reset ke data contoh</button>
@@ -744,7 +744,7 @@
               <span class="accttl">Tentang Fase 2 — Otak AI</span>
               <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
             </button>
-            <div class="accbody closed" data-accbody="tentang"><p class="small muted" style="margin:6px 0 0">Bila kunci Gemini terisi, catatan ketik &amp; suara diproses Gemini langsung dari peramban ini — failover 3 model, urutan kelancaran: utama <b>gemini-3.5-flash-lite</b>, cadangan gemini-3.1-flash-lite, terakhir gemini-3.8-flash (bisa diganti di wizard Koneksi): teks dirapikan, jam mulai–selesai dan jumlah realisasi diekstrak mengikuti Satuan &amp; Aturan Hitung RHK, durasi dihitung ulang dari jam oleh kode, lalu catatan dicocokkan semantik ke RHK. Hasilnya menjadi <b>kartu draf</b> dulu — tombol Simpan draf baru aktif bila jam mulai–selesai lengkap. Bila tidak ada RHK yang benar-benar cocok, entri ditandai “belum terpetakan” — tidak dikarang — dan bisa dipetakan manual dari halaman entri. Tanpa kunci atau saat Gemini tak terjangkau, pencocokan kata kunci lokal di perangkat menjadi cadangan. Sinkron backend — entri, RHK &amp; profil ke Sheets, eviden ke folder Drive, link folder asli di kolom 7 — diatur dari kartu Koneksi Worker di atas; Telegram menyusul di fase berikutnya. Data tersimpan di localStorage perangkat ini.</p></div>
+            <div class="accbody closed" data-accbody="tentang"><p class="small muted" style="margin:6px 0 0">Bila kunci Gemini terisi, catatan ketik &amp; suara diproses Gemini langsung dari peramban ini — failover 3 model, urutan kelancaran: utama <b>gemini-3.5-flash-lite</b>, cadangan gemini-3.1-flash-lite, terakhir gemini-3.8-flash (bisa diganti di wizard Koneksi): teks dirapikan, jam mulai–selesai dan jumlah realisasi diekstrak mengikuti Satuan &amp; Aturan Hitung RHK, durasi dihitung ulang dari jam oleh kode, lalu catatan dicocokkan semantik ke RHK. Hasilnya menjadi <b>kartu draf</b> dulu — tombol Simpan draf baru aktif bila jam mulai–selesai lengkap. Bila tidak ada RHK yang benar-benar cocok, entri ditandai “belum terpetakan” — tidak dikarang — dan bisa dipetakan manual dari halaman entri. Tanpa kunci atau saat Gemini tak terjangkau, pencocokan kata kunci lokal di perangkat menjadi cadangan. Sinkron backend — entri, RHK, profil, dan pengaturan penting ke Sheets, eviden ke folder Drive, link folder asli di kolom 7 — diatur dari kartu Koneksi Worker di atas; kunci, token, dan sesi tetap di perangkat ini. Data tersimpan di localStorage perangkat ini.</p></div>
           </div>
         </main>
       </section>
@@ -1032,7 +1032,7 @@ function lengkapiProfil(p){
   if (p.unitOrganisasi == null) p.unitOrganisasi = PROFIL_BAWAAN.unitOrganisasi;
   return p;
 }
-let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} };
+let SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", jangkarDiubahPada:0, pengaturanPada:{}, batasBiaya:"", biayaWarned:{} };
 let LIBUR = []; // [{date:"YYYY-MM-DD", label:"…", tipe:"libur"|"cuti"}] — hari libur nasional (SKB) & cuti pribadi yang ditandai pengguna
 let USAGE_LOG = []; // [{ts, date, month, model, inTok, outTok, cost}] — pemakaian AI nyata per pencatatan untuk penjaga biaya; tersimpan lokal di store yang sama
 /* ---------------- Jadwal kerja efektif Kemenag + target jam ---------------- */
@@ -1068,10 +1068,202 @@ function jadwalPayload(){
     ramadan: ramadanList().map(r=>({ label:r.label||"", start:r.start, end:r.end })),
     libur: LIBUR.map(l=>({ date:l.date, label:l.label||"", tipe:l.tipe||"libur", resmi:!!l.resmi })),
     jangkar: jangkarBelumDicatatK(),
+    jangkarPada: SETTINGS.jangkarDiubahPada || 0,
     diubahPada: SETTINGS.jadwalDiubahPada||0 };
 }
 /* Daftar libur resmi: 25 entri SKB 3 Menteri 2026 + 26 entri 2027 (screenshot
    versi Claude) — sumber: progresio-jadwal-data.json, dipakai persis. */
+/* ---------------- Sinkron pengaturan penting (Tahap 1) ----------------
+   Keputusan Ardian 22 Des 2026 (butir 3A): folder Drive eviden, template
+   laporan (ID + judul sebagai satu butir), kota pengesahan, tema, model
+   Gemini utama, batas biaya, saklar Telegram, dan pengingat Telegram
+   ikut sinkron per butir (last-write-wins dengan stempel per butir di
+   SETTINGS.pengaturanPada). Token bot, chat ID, kunci Gemini lokal,
+   sesi, dan PIN TIDAK PERNAH masuk payload ini.
+   Migrasi aman: nilai lama tanpa stempel (pada=0) hanya menjadi benih
+   bila server belum punya butir itu dan nilainya bukan bawaan; nilai
+   bawaan tanpa stempel tidak menimpa server. Penghapusan eksplisit
+   adalah nilai kosong/false/0 BERSTEMPEL, jadi tetap bisa menang. */
+const PENGATURAN_SINKRON_BAWAAN = {
+  folderDrive:"", templateLaporan:{id:"", judul:""}, kotaPengesahan:"Jambi",
+  tema:"sistem", modelUtama:"gemini-3.5-flash-lite", batasBiaya:"",
+  telegramOn:false, remindH3:true, remindH1:true
+};
+const PENGATURAN_SINKRON_KUNCI = Object.keys(PENGATURAN_SINKRON_BAWAAN);
+function pengaturanPadaMap(){
+  if (!SETTINGS.pengaturanPada || typeof SETTINGS.pengaturanPada!=="object" || Array.isArray(SETTINGS.pengaturanPada)) SETTINGS.pengaturanPada = {};
+  return SETTINGS.pengaturanPada;
+}
+function stempelPengaturan(k){
+  const n = Number(pengaturanPadaMap()[k]);
+  return isFinite(n) && n>0 ? Math.floor(n) : 0;
+}
+function normalisasiNilaiPengaturan(k, v){
+  if (k==="folderDrive"){
+    if (typeof v!=="string") return undefined;
+    const id = parseDriveFolderId(v);
+    return id==="" || /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : undefined;
+  }
+  if (k==="templateLaporan"){
+    if (!v || typeof v!=="object" || Array.isArray(v)) return undefined;
+    if (typeof v.id!=="string" || (v.judul!=null && typeof v.judul!=="string")) return undefined;
+    const id = parseTemplateSheetId(v.id);
+    if (id!=="" && !/^[A-Za-z0-9_-]{10,}$/.test(id)) return undefined;
+    return { id:id, judul:id ? String(v.judul||"").trim().slice(0,200) : "" };
+  }
+  if (k==="kotaPengesahan"){
+    return typeof v==="string" ? v.trim().slice(0,80) : undefined;
+  }
+  if (k==="tema") return ["terang","gelap","sistem"].includes(v) ? v : undefined;
+  if (k==="modelUtama") return ["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-3.8-flash"].includes(v) ? v : undefined;
+  if (k==="batasBiaya"){
+    if (v==="" || v==null) return "";
+    const n = typeof v==="number" ? v : Number(String(v).replace(",","."));
+    return isFinite(n) && n>=0 && n<=100000 ? n : undefined;
+  }
+  if (k==="telegramOn" || k==="remindH3" || k==="remindH1") return typeof v==="boolean" ? v : undefined;
+  return undefined;
+}
+function nilaiPengaturanLokal(k){
+  let mentah;
+  if (k==="folderDrive") mentah = SETTINGS.driveFolderId||"";
+  else if (k==="templateLaporan") mentah = { id:SETTINGS.templateLaporanId||"", judul:SETTINGS.templateLaporanJudul||"" };
+  else if (k==="kotaPengesahan") mentah = SETTINGS.kotaPengesahan==null ? "Jambi" : SETTINGS.kotaPengesahan;
+  else if (k==="tema") mentah = SETTINGS.tema||"sistem";
+  else if (k==="modelUtama") mentah = SETTINGS.modelUtama||"gemini-3.5-flash-lite";
+  else if (k==="batasBiaya") mentah = SETTINGS.batasBiaya==null ? "" : SETTINGS.batasBiaya;
+  else if (k==="telegramOn") mentah = !!SETTINGS.telegramOn;
+  else if (k==="remindH3") mentah = SETTINGS.remindH3!==false;
+  else if (k==="remindH1") mentah = SETTINGS.remindH1!==false;
+  const n = normalisasiNilaiPengaturan(k, mentah);
+  return n===undefined ? JSON.parse(JSON.stringify(PENGATURAN_SINKRON_BAWAAN[k])) : n;
+}
+function samaNilaiPengaturan(a, b){ return JSON.stringify(a)===JSON.stringify(b); }
+function terapkanNilaiPengaturan(k, v){
+  if (k==="folderDrive") SETTINGS.driveFolderId = v;
+  else if (k==="templateLaporan"){ SETTINGS.templateLaporanId = v.id; SETTINGS.templateLaporanJudul = v.judul; }
+  else if (k==="kotaPengesahan") SETTINGS.kotaPengesahan = v;
+  else if (k==="tema") SETTINGS.tema = v;
+  else if (k==="modelUtama") SETTINGS.modelUtama = v;
+  else if (k==="batasBiaya") SETTINGS.batasBiaya = v;
+  else if (k==="telegramOn") SETTINGS.telegramOn = v;
+  else if (k==="remindH3") SETTINGS.remindH3 = v;
+  else if (k==="remindH1") SETTINGS.remindH1 = v;
+}
+/* Ubah satu butir karena tindakan eksplisit pengguna. Stempel hanya naik
+   bila nilainya benar-benar berubah — menyimpan nilai yang sama atau
+   membuat laporan dengan kota yang sama tidak menciptakan edit baru. */
+function aturPengaturanSinkron(k, nilaiBaru){
+  const n = normalisasiNilaiPengaturan(k, nilaiBaru);
+  if (n===undefined) return false;
+  if (samaNilaiPengaturan(nilaiPengaturanLokal(k), n)) return false;
+  terapkanNilaiPengaturan(k, n);
+  pengaturanPadaMap()[k] = Math.max(Date.now(), stempelPengaturan(k)+1);
+  return true;
+}
+function pengaturanPayload(){
+  const out = {};
+  PENGATURAN_SINKRON_KUNCI.forEach(k=>{
+    out[k] = { nilai:nilaiPengaturanLokal(k), pada:stempelPengaturan(k) };
+  });
+  return out;
+}
+function fokusDiDalam(el){
+  const a = document.activeElement;
+  return !!(el && a && el.contains && el.contains(a));
+}
+/* Perbarui kontrol yang terlihat tanpa merusak isian yang sedang diketik:
+   kolom yang sedang fokus tidak ditimpa nilai tarikan. */
+function perbaruiKontrolPengaturan(berubah){
+  if (!berubah || !berubah.length) return;
+  if (berubah.includes("tema")){
+    applyTema();
+    $$("#temaSeg button").forEach(b=>b.classList.toggle("on", b.dataset.tema===(SETTINGS.tema||"sistem")));
+  }
+  if (berubah.includes("folderDrive")){
+    const inp = $("#setFolderInput");
+    if (inp && document.activeElement!==inp) inp.value = driveFolderUrl(driveFolderVal());
+    const card = $("#driveFolderCard");
+    if (card && !fokusDiDalam(card) && typeof renderDriveFolderCard==="function") renderDriveFolderCard();
+  }
+  if (berubah.includes("modelUtama")){
+    const sel = $("#modelSel");
+    if (sel && document.activeElement!==sel) sel.value = SETTINGS.modelUtama;
+    const card = $("#aiDiagCard");
+    if (card && !fokusDiDalam(card) && typeof renderAiDiag==="function") renderAiDiag();
+  }
+  if (berubah.includes("batasBiaya")){
+    const card = $("#biayaCard");
+    if (card && !fokusDiDalam(card) && typeof renderBiayaCard==="function") renderBiayaCard();
+    if (typeof renderBiayaStrip==="function") renderBiayaStrip();
+  }
+  if (berubah.includes("kotaPengesahan")){
+    const inp = $("#lapKota");
+    if (inp && document.activeElement!==inp) inp.value = SETTINGS.kotaPengesahan || "Jambi";
+  }
+  if (berubah.includes("templateLaporan")){
+    const inp = $("#lapTemplate");
+    if (inp && document.activeElement!==inp) inp.value = SETTINGS.templateLaporanId || "";
+    if (typeof tampilTemplateStatus==="function" && typeof templateStatusHtml==="function") tampilTemplateStatus(templateStatusHtml());
+  }
+}
+/* Terapkan hasil tarik server per butir. Stempel server lebih baru
+   menang; stempel sama (>0) berarti server yang kanonik supaya perangkat
+   konvergen; benih migrasi server (pada=0, bukan bawaan) menang atas
+   nilai lokal tanpa stempel. Nilai bawaan tanpa stempel dari server
+   tidak pernah menimpa lokal. */
+function terapkanPengaturanTarik(p){
+  if (!p || typeof p!=="object" || Array.isArray(p)) return [];
+  const berubah = [];
+  PENGATURAN_SINKRON_KUNCI.forEach(k=>{
+    const item = p[k];
+    if (!item || typeof item!=="object" || Array.isArray(item) || !("nilai" in item)) return;
+    const padaMentah = Number(item.pada);
+    if (!isFinite(padaMentah) || padaMentah<0) return;
+    const pada = Math.floor(padaMentah);
+    const nilai = normalisasiNilaiPengaturan(k, item.nilai);
+    if (nilai===undefined) return;
+    const lokalPada = stempelPengaturan(k);
+    if (pada<lokalPada) return;
+    if (pada===0 && samaNilaiPengaturan(nilai, PENGATURAN_SINKRON_BAWAAN[k])) return;
+    if (samaNilaiPengaturan(nilaiPengaturanLokal(k), nilai)){
+      if (pada!==lokalPada) pengaturanPadaMap()[k] = pada;
+      return;
+    }
+    terapkanNilaiPengaturan(k, nilai);
+    pengaturanPadaMap()[k] = pada;
+    berubah.push(k);
+  });
+  if (berubah.length){
+    try{ saveStore(); }catch(_){}
+    perbaruiKontrolPengaturan(berubah);
+  }
+  return berubah;
+}
+/* Lindungi formulir yang sedang diisi selama sinkron: catat fokus sebelum
+   sinkron dan sesudahnya; sesudah render akhir, kembalikan fokus dan
+   isian yang berubah selama sinkron (ketikan yang belum disimpan). */
+function tangkapFokusFormulir(){
+  const el = document.activeElement;
+  if (!el || !el.id || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName||"")) return null;
+  return { id:el.id, value:el.value, checked:!!el.checked,
+    selStart:(typeof el.selectionStart==="number" ? el.selectionStart : null),
+    selEnd:(typeof el.selectionEnd==="number" ? el.selectionEnd : null) };
+}
+function pulihkanFokusFormulir(awal, akhir){
+  if (!akhir) return;
+  const el = document.getElementById(akhir.id);
+  if (!el) return;
+  const berubahSelamaSinkron = !awal || awal.id!==akhir.id || awal.value!==akhir.value || awal.checked!==akhir.checked;
+  if (berubahSelamaSinkron){
+    if (el.type==="checkbox" || el.type==="radio") el.checked = akhir.checked;
+    else el.value = akhir.value;
+  }
+  try{ el.focus({preventScroll:true}); }catch(_){ try{ el.focus(); }catch(__){} }
+  if (akhir.selStart!=null && el.setSelectionRange){
+    try{ el.setSelectionRange(akhir.selStart, akhir.selEnd); }catch(_){}
+  }
+}
 const LIBUR_RESMI = [
   {date:"2026-01-01", label:"Tahun Baru 2026 Masehi", tipe:"libur", resmi:true},
   {date:"2026-01-16", label:"Isra Mikraj Nabi Muhammad SAW", tipe:"libur", resmi:true},
@@ -1188,7 +1380,10 @@ function loadStore(){
   try{ const raw=localStorage.getItem(STORE_KEY); if(raw) s=JSON.parse(raw); }catch(err){}
   if(!s || s.v!==1) return;
   if (s.profile) PROFILE = lengkapiProfil(s.profile);
-  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (s.settings) SETTINGS = Object.assign({ gasUrl:WORKER_URL, driveFolderId:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", jangkarDiubahPada:0, pengaturanPada:{}, batasBiaya:"", biayaWarned:{} }, s.settings);
+  if (!SETTINGS.pengaturanPada || typeof SETTINGS.pengaturanPada!=="object" || Array.isArray(SETTINGS.pengaturanPada)) SETTINGS.pengaturanPada = {};
+  Object.keys(SETTINGS.pengaturanPada).forEach(k=>{ const n=Number(SETTINGS.pengaturanPada[k]); SETTINGS.pengaturanPada[k]=isFinite(n)&&n>0?Math.floor(n):0; });
+  SETTINGS.jangkarDiubahPada = isFinite(Number(SETTINGS.jangkarDiubahPada)) && Number(SETTINGS.jangkarDiubahPada)>0 ? Math.floor(Number(SETTINGS.jangkarDiubahPada)) : 0;
   /* Migrasi logo (2026-12-01): tautan lama yang belum punya stempel diberi
      stempel sekarang, supaya bisa didorong ke server pada sinkron berikut. */
   if (SETTINGS.logoInstansi && !SETTINGS.logoDiubahPada) SETTINGS.logoDiubahPada = Date.now();
@@ -1224,7 +1419,7 @@ function resetToSample(){
   try{ localStorage.removeItem(STORE_KEY); }catch(err){}
   dataMode = "sample";
   PROFILE = { nama:"", nip:"", labelNip:"NIPPPK", pangkat:"", jabatan:"", unit:"", unitOrganisasi:"Universitas Islam Negeri Sulthan Thaha Saifuddin Jambi", atasan:"", nipAtasan:"", jabatanAtasan:"", namaSapaan:"" };
-  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", batasBiaya:"", biayaWarned:{} };
+  SETTINGS = { gasUrl:WORKER_URL, driveFolderId:"", geminiKey:"", tema:"sistem", kotaPengesahan:"Jambi", logoInstansi:"", logoDiubahPada:0, riwayatLaporan:[], templateLaporanId:"", templateLaporanJudul:"", telegramOn:false, botToken:"", chatId:"", remindH3:true, remindH1:true, modelUtama:"gemini-3.5-flash-lite", lastAiDiag:null, gasToken:"", gasSesiSampai:"", lastSync:null, sesiBerakhir:false, backendWorkerMigrasi:true, syncNudgeDone:false, hariWfh:["Jumat"], periodeRamadan:null, liburResmiDimuat:false, tampilLewat:false, jadwalDiubahPada:0, jangkarBelumDicatat:"2027-01-01", jangkarDiubahPada:0, pengaturanPada:{}, batasBiaya:"", biayaWarned:{} };
   LIBUR = [];
   USAGE_LOG = [];
   SKOR_PATTERN = JSON.parse(JSON.stringify(SAMPLE_SKOR_PATTERN));
@@ -1296,9 +1491,10 @@ function applyTema(){
   if (b){ b.innerHTML = TEMA_IKON[t]; b.setAttribute("aria-label", "Mode tampilan: "+TEMA_LABEL[t]+" — ketuk untuk ganti"); }
 }
 function setTema(t){
-  SETTINGS.tema = t; saveStore(); applyTema(); renderTemaCard();
+  const berubahTema = aturPengaturanSinkron("tema", t);
+  saveStore(); applyTema(); renderTemaCard();
   toast("Mode tampilan: "+TEMA_LABEL[t]);
-  gasAutoSync();
+  if (berubahTema) gasAutoSync();
 }
 function temaBerikutnya(){
   const urutan = ["sistem","terang","gelap"];
@@ -1730,8 +1926,8 @@ function renderJadwalSettings(){
   el.querySelector("#jangkarSave").addEventListener("click", ()=>{
     const v = el.querySelector("#jangkarInput").value;
     if (!v){ toast("Pilih dulu tanggal mulainya"); return; }
-    SETTINGS.jangkarBelumDicatat = v;
-    jadwalChanged(); renderJadwalSettings(); renderCountdown();
+    if (v!==jangkarBelumDicatatK()){ SETTINGS.jangkarBelumDicatat = v; SETTINGS.jangkarDiubahPada = Math.max(Date.now(), (SETTINGS.jangkarDiubahPada||0)+1); }
+    saveStore(); renderJadwalSettings(); renderCountdown();
     toast("Hari belum dicatat dihitung mulai "+fmtTglPanjang(v));
   });
   /* --- ikat periode Ramadan --- */
@@ -3146,7 +3342,7 @@ function renderAiDiag(){
     + '<div class="field"><label for="modelSel">Model utama</label><select id="modelSel">'+AI_MODELS.map(m=>'<option value="'+m+'"'+(order[0]===m?" selected":"")+'>'+m+'</option>').join("")+'</select></div>'
     + (d ? '<p class="small" style="margin:10px 0 0">Panggilan AI terakhir: <b>'+esc(d.waktu)+'</b> · model <b>'+esc(d.model)+'</b> · status <b>'+esc(d.status)+'</b>'+(d.http?' · HTTP '+d.http:'')+(d.ms?' · '+d.ms+' md':'')+'</p>' : '<p class="small muted" style="margin:10px 0 0">Belum ada panggilan AI tercatat di perangkat ini.</p>');
   wrapCardAcc(z, "setAiDiag");
-  $("#modelSel").addEventListener("change", e=>{ SETTINGS.modelUtama = e.target.value; saveStore(); renderAiDiag(); toast("Model utama: "+e.target.value); });
+  $("#modelSel").addEventListener("change", e=>{ aturPengaturanSinkron("modelUtama", e.target.value); saveStore(); renderAiDiag(); toast("Model utama: "+e.target.value); });
 }
 /* Strip biaya di Hari ini: total bulan berjalan dari pemakaian nyata,
    status terhadap batas, dan keadaan jujur "belum ada data" bila belum
@@ -3226,17 +3422,17 @@ function renderBiayaCard(){
   $("#batasSave").addEventListener("click", ()=>{
     const v = parseFloat(($("#batasBiayaInp").value||"").replace(",", "."));
     if (!isFinite(v) || v<=0){ toast("Isi batasnya dulu dalam USD, cth. 5 — atau hapus batas untuk menonaktifkan penjaga"); return; }
-    SETTINGS.batasBiaya = v; saveStore(); renderSettings(); renderAll();
+    aturPengaturanSinkron("batasBiaya", v); saveStore(); renderSettings(); renderAll();
     toast("Batas biaya bulanan tersimpan: "+fmtUSD(v)+" — penjaga peringatan aktif");
   });
   const bc = $("#batasClear");
-  if (bc) bc.addEventListener("click", ()=>{ SETTINGS.batasBiaya = ""; saveStore(); renderSettings(); renderAll(); toast("Batas dihapus — penjaga peringatan nonaktif"); });
+  if (bc) bc.addEventListener("click", ()=>{ aturPengaturanSinkron("batasBiaya", ""); saveStore(); renderSettings(); renderAll(); toast("Batas dihapus — penjaga peringatan nonaktif"); });
 }
 function renderDriveFolderCard(){
   const z = $("#driveFolderCard"); if (!z) return;
   const id = driveFolderVal();
   z.innerHTML = '<h3>Folder Drive tujuan eviden</h3>'
-    + '<p class="small muted" style="margin:0">Folder induk di Google Drive tempat backend membuat pohon eviden: <b style="color:var(--ink)">Eviden_Kinerja › tahun › Triwulan › “01 - Januari” › folder kegiatan (tanggal_LOG-xxxx)</b>. Tempel URL atau ID folder yang Anda buat sendiri di Drive Saya — pola copas yang sama seperti kunci Gemini &amp; URL backend — supaya folder kegiatan tidak mendarat di tempat lain. ID ini tersimpan di perangkat ini dan dikirim ke backend pada setiap sinkron &amp; unggah eviden sebagai <b style="color:var(--ink)">driveRootFolderId</b>.</p>'
+    + '<p class="small muted" style="margin:0">Folder induk di Google Drive tempat backend membuat pohon eviden: <b style="color:var(--ink)">Eviden_Kinerja › tahun › Triwulan › “01 - Januari” › folder kegiatan (tanggal_LOG-xxxx)</b>. Tempel URL atau ID folder yang Anda buat sendiri di Drive Saya — pola copas yang sama seperti kunci Gemini &amp; URL backend — supaya folder kegiatan tidak mendarat di tempat lain. ID ini ikut tersinkron ke perangkat lain pada sinkron berikutnya dan dikirim ke backend pada setiap sinkron &amp; unggah eviden sebagai <b style="color:var(--ink)">driveRootFolderId</b>.</p>'
     + '<p style="margin:10px 0 0">' + (id ? '<span class="chip green">Folder Anda terisi</span> <span class="small muted">ID: '+esc(id)+'</span>' : '<span class="chip amber">Bawaan server</span> <span class="small muted">Kolom kosong — backend memakai folder induk bawaannya (DRIVE_ROOT_FOLDER_ID di server).</span>') + '</p>'
     + '<div class="field"><label for="setFolderInput">URL / ID folder induk Drive</label><input id="setFolderInput" value="'+esc(driveFolderUrl(id))+'" placeholder="https://drive.google.com/drive/folders/… atau tempel ID foldernya saja" autocomplete="off"/></div>'
     + '<p class="small" id="setFolderHint" style="margin:6px 0 0"></p>'
@@ -3258,14 +3454,14 @@ function renderDriveFolderCard(){
   inp.addEventListener("input", upd); upd();
   $("#setFolderSave").addEventListener("click", ()=>{
     const v = (inp.value||"").trim();
-    if (!v){ SETTINGS.driveFolderId=""; saveStore(); renderSettings(); toast("Folder eviden kembali ke bawaan server"); return; }
+    if (!v){ aturPengaturanSinkron("folderDrive", ""); saveStore(); renderSettings(); toast("Folder eviden kembali ke bawaan server"); return; }
     const pid = parseDriveFolderId(v);
     if (!pid){ toast("URL/ID folder belum terbaca — tempel URL folder Drive atau ID foldernya saja"); return; }
-    SETTINGS.driveFolderId = pid; saveStore(); renderSettings();
+    aturPengaturanSinkron("folderDrive", pid); saveStore(); renderSettings();
     toast("Folder tujuan eviden tersimpan — folder kegiatan berikutnya dibuat di folder ini");
   });
   const clr = $("#setFolderClear");
-  if (clr) clr.addEventListener("click", ()=>{ SETTINGS.driveFolderId=""; saveStore(); renderSettings(); toast("Folder eviden kembali ke bawaan server"); });
+  if (clr) clr.addEventListener("click", ()=>{ aturPengaturanSinkron("folderDrive", ""); saveStore(); renderSettings(); toast("Folder eviden kembali ke bawaan server"); });
 }
 function renderEvidenSettings(){
   const z = $("#evidenSetCard"); if(!z) return;
@@ -3294,7 +3490,7 @@ function renderEvidenSettings(){
 }
 function openWizard(step){
   wizStep = step||0;
-  wizDraft = { profile:lengkapiProfil(Object.assign({},PROFILE)), rhkText:"", settings:Object.assign({},SETTINGS), rhks: RHKS.map(r=>({id:r.id,name:r.name,aksi:r.aksi.slice(),kw:r.kw.slice(),satuan:r.satuan||"",aturan:r.aturan||"",durasiStd:r.durasiStd||60,akses:r.akses||"link"})) };
+  wizDraft = { profile:lengkapiProfil(Object.assign({},PROFILE)), rhkText:"", settings:Object.assign({},SETTINGS,{pengaturanPada:Object.assign({},SETTINGS.pengaturanPada||{})}), rhks: RHKS.map(r=>({id:r.id,name:r.name,aksi:r.aksi.slice(),kw:r.kw.slice(),satuan:r.satuan||"",aturan:r.aturan||"",durasiStd:r.durasiStd||60,akses:r.akses||"link"})) };
   show("wizard"); renderWizard();
 }
 $("#wizClose").addEventListener("click", ()=>{ show("set"); renderSettings(); });
@@ -3460,7 +3656,7 @@ function renderWizard(){
   }
   if (wizStep===4){
     const q=quarterInfo();
-    b.innerHTML = '<div class="okbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span>Konfigurasi tersimpan di perangkat ini — tetap ada setelah aplikasi ditutup dan dibuka lagi.</span></div>'
+    b.innerHTML = '<div class="okbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg><span>Konfigurasi tersimpan — tetap ada setelah aplikasi ditutup dan dibuka lagi; pengaturan yang ikut sinkron akan terkirim pada sinkron berikutnya.</span></div>'
       + '<div class="card"><h3>Ringkasan</h3>'
       + sumRow("Nama", d.profile.nama||"—") + sumRow("RHK terbaca", d.rhks.length+" RHK · "+d.rhks.reduce((a,r)=>a+r.aksi.length,0)+" rencana aksi")
       + sumRow("Gemini", d.settings.geminiKey ? "Aktif — otak AI menyala · utama "+(d.settings.modelUtama||"gemini-3.5-flash-lite") : "Belum diisi — pencocokan lokal")
@@ -3514,13 +3710,18 @@ function renderParsedList(list, note){
 $("#wizPrev").addEventListener("click", ()=>{ if(wizStep>0){ wizStep--; renderWizard(); } });
 $("#wizNext").addEventListener("click", ()=>{
   if (wizStep<4){ wizStep++; renderWizard(); return; }
+  const pengaturanLamaWizard = {};
+  PENGATURAN_SINKRON_KUNCI.forEach(k=>{ pengaturanLamaWizard[k] = nilaiPengaturanLokal(k); });
   PROFILE = lengkapiProfil(wizDraft.profile); RHKS = wizDraft.rhks.length? wizDraft.rhks : RHKS; SETTINGS = wizDraft.settings;
   SETTINGS.driveFolderId = parseDriveFolderId(SETTINGS.driveFolderId||""); /* simpan ID foldernya saja, bukan URL tempelan mentah */
+  PENGATURAN_SINKRON_KUNCI.forEach(k=>{
+    if (!samaNilaiPengaturan(pengaturanLamaWizard[k], nilaiPengaturanLokal(k))) pengaturanPadaMap()[k] = Math.max(Date.now(), stempelPengaturan(k)+1);
+  });
   if (wizDraft.rhkPasted){ if (dataMode==="sample") ENTRIES = []; dataMode = "custom"; }
   saveStore();
   $("#sampleBanner").style.display = dataMode==="sample" ? "" : "none";
   show("today"); renderAll();
-  toast("Pengaturan tersimpan di perangkat ini. Selamat bekerja, "+namaSapaan()+"!");
+  toast("Pengaturan tersimpan. Selamat bekerja, "+namaSapaan()+"!");
 });
 $("#gearBtn").addEventListener("click", ()=>{ show("set"); renderSettings(); });
 $("#temaBtn").addEventListener("click", temaBerikutnya);
@@ -4336,8 +4537,7 @@ async function buatSheetApp(d){
    per tabel disalin sebanyak data, lalu diisi per kolom sesuai posisi
    penanda — jadi kolom boleh dipindah/ditambah tanpa ubah kode. Bila
    template tidak diatur atau gagal dibaca, buatLaporan memakai jalur
-   bawaan (lapPdfString / buatSheetApp). ID template disimpan di perangkat
-   ini saja (seperti driveFolderId), tidak tersinkron ke server.
+   bawaan (lapPdfString / buatSheetApp). ID template + judul ikut tersinkron per butir (Tahap 1).
    Catatan: penanda ditulis lewat kode karakter (bukan literal "{{") agar
    fungsi-fungsi di sini tetap bisa diekstrak harness. */
 const PH_BUKA = String.fromCharCode(123,123);
@@ -4693,7 +4893,7 @@ async function buatLaporan(kind, bulanKey, tgl){
   const es = monthEntries(y, m);
   if (!es.length){ toast("Bulan "+BULAN[m]+" "+y+" belum ada entri - tidak ada yang dilaporkan."); return false; }
   const kotaInput = $("#lapKota"); const kota = (kotaInput ? kotaInput.value.trim() : "") || SETTINGS.kotaPengesahan || "Jambi";
-  SETTINGS.kotaPengesahan = kota;
+  aturPengaturanSinkron("kotaPengesahan", kota);
   const logoInput = $("#lapLogo"); const logoUrl = (logoInput ? logoInput.value.trim() : "") || SETTINGS.logoInstansi || "";
   aturLogo(logoUrl);
   const d = laporanData(y, m, tgl || dkey(TODAY));
@@ -4853,7 +5053,7 @@ function renderLaporanCard(){
     + accHead("lapTemplate", "Template laporan (opsional)")
     + '<div class="accbody" data-accbody="lapTemplate" style="padding-top:8px">'
     + '<p class="small muted" style="margin:0 0 8px">Bila template diatur, laporan PDF dan Sheet dibuat dari template Sheet Ardian \u2014 format bisa diubah dari Sheet tanpa ubah kode. Bila tidak diatur, dipakai format bawaan.</p>'
-    + '<div class="field"><label>Template Sheet laporan (tautan atau ID)</label><input id="lapTemplate" value="'+esc(SETTINGS.templateLaporanId||"")+'" placeholder="https://docs.google.com/spreadsheets/d/\u2026/edit atau ID-nya"/><p class="small muted" style="margin:4px 0 0">Disimpan di perangkat ini saja (tidak tersinkron ke perangkat lain).</p></div>'
+    + '<div class="field"><label>Template Sheet laporan (tautan atau ID)</label><input id="lapTemplate" value="'+esc(SETTINGS.templateLaporanId||"")+'" placeholder="https://docs.google.com/spreadsheets/d/\u2026/edit atau ID-nya"/><p class="small muted" style="margin:4px 0 0">Template ini akan ikut tersinkron ke perangkat lain pada sinkron berikutnya.</p></div>'
     + '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="lapTemplatePakai" style="flex:1;min-height:44px">Periksa &amp; pakai template</button><button class="btn plain" id="lapTemplateHapus" style="min-height:44px">Hapus template</button></div>'
     + '<p class="small" id="lapTemplateStatus" style="margin:8px 0 0">'+templateStatusHtml()+'</p>'
     + '<p class="small muted" style="margin:8px 0 0">Contoh template: <a href="https://raw.githubusercontent.com/galyh-beep/progresio/main/templates/Template_Laporan_Kinerja.xlsx" target="_blank" rel="noopener">Unduh contoh template (.xlsx)</a> \u00b7 <a href="https://github.com/galyh-beep/progresio/blob/main/templates/Panduan_Template_Laporan.md" target="_blank" rel="noopener">Panduan template</a></p>'
@@ -4883,8 +5083,7 @@ function renderLaporanCard(){
       const tpl = await bacaTemplate(tok, id);
       const nilai = nilaiTemplate(tpl);
       if (!nilai.ok){ tampilTemplateStatus("Belum valid \u2014 "+nilai.kurang.join("; ")); toast("Template belum valid: "+nilai.kurang[0]); return; }
-      SETTINGS.templateLaporanId = id;
-      SETTINGS.templateLaporanJudul = tpl.judul || "";
+      aturPengaturanSinkron("templateLaporan", { id:id, judul:tpl.judul || "" });
       saveStore();
       tampilTemplateStatus("Template aktif: "+esc(tpl.judul||"")+" \u2014 "+nilai.tabDitemukan+" tab, "+nilai.tetapDikenali+" placeholder tetap, "+nilai.barisDikenali+" baris contoh dikenali.");
       toast("Template laporan dipakai \u2014 laporan berikutnya dibuat dari template ini");
@@ -4893,7 +5092,7 @@ function renderLaporanCard(){
   });
   const tpHapus = $("#lapTemplateHapus");
   if (tpHapus) tpHapus.addEventListener("click", ()=>{
-    SETTINGS.templateLaporanId = ""; SETTINGS.templateLaporanJudul = ""; saveStore();
+    aturPengaturanSinkron("templateLaporan", { id:"", judul:"" }); saveStore();
     const inp = $("#lapTemplate"); if (inp) inp.value = "";
     tampilTemplateStatus("Format bawaan sedang dipakai.");
     toast("Template dihapus - laporan kembali memakai format bawaan");
@@ -5773,12 +5972,13 @@ async function syncNow(opts){
   if (!gasUrlVal()){ if (!opts.silent) toast("URL backend belum diisi — lewat wizard langkah Koneksi"); return null; }
   if (!gasSessionValid()){ if (!opts.silent) toast(backendKind(gasUrlVal())==="worker" ? "Masuk dengan Google dulu dari Pengaturan › Koneksi Worker" : "Login PIN GAS dulu dari Pengaturan › Koneksi GAS"); renderGasCard(); return null; }
   if (dataMode==="sample"){ if (!opts.silent) toast("Mode data contoh — sinkron GAS nonaktif agar contoh tidak terkirim ke Sheets"); return null; }
+  const fokusAwalSinkron = tangkapFokusFormulir();
   gasSyncBusy = true; renderGasCard();
   const rep = { waktu:new Date().toLocaleString("id-ID"), ts:Date.now(), pushed:0, skipped:0, failed:0, uploaded:0, upFailed:0, pulled:0, error:"", kode:"" };
   try{
     const valid = ENTRIES.filter(e=>jamValid(e.start, e.end).ok);
     rep.skipped = ENTRIES.length - valid.length;
-    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload(), logo: logoPayload(), riwayat: riwayatPayload() });
+    const pushRes = await gasCall({ action:"syncPush", profil: profilToGas(), rhks: RHKS.map(rhkToGas), entri: valid.map(entryToGas), jadwal: jadwalPayload(), logo: logoPayload(), riwayat: riwayatPayload(), pengaturan: pengaturanPayload() });
     (pushRes.hasilEntri || []).forEach(hsl=>{
       const e = ENTRIES.find(x=>clientIdOf(x)===hsl.clientId);
       if (!e) return;
@@ -5796,18 +5996,33 @@ async function syncNow(opts){
       RHKS.sort((a,b)=>a.id-b.id);
     }
     if (Array.isArray(pull.entri)){ rep.pulled = pull.entri.length; mergePulledEntries(pull.entri); }
-    /* Pengaturan jadwal dari server (persiapan — server menyusul): dijaga
-       penuh karena server saat ini belum mengembalikan "jadwal". Salinan
-       server hanya diterapkan bila diubahPada-nya lebih baru dari lokal. */
-    if (pull.jadwal && typeof pull.jadwal==="object" && (pull.jadwal.diubahPada||0) > (SETTINGS.jadwalDiubahPada||0)){
+    /* Pengaturan jadwal dari server: bagian WFH/Ramadan/libur hanya
+       diterapkan bila diubahPada-nya lebih baru dari lokal. Jangkar
+       "Belum dicatat" digabung dengan stempelnya sendiri, terpisah dari
+       stempel jadwal umum; benih server tanpa stempel (bukan bawaan)
+       menang atas lokal tanpa stempel, dan stempel sama (>0) berarti
+       server kanonik. Server lama yang belum mengembalikan jadwal atau
+       pengaturan tidak mengubah apa pun di sini. */
+    if (pull.jadwal && typeof pull.jadwal==="object"){
       const sj = pull.jadwal;
-      if (Array.isArray(sj.wfh)) SETTINGS.hariWfh = sj.wfh.slice();
-      if (Array.isArray(sj.ramadan) && sj.ramadan.length) SETTINGS.periodeRamadan = sj.ramadan.map(r=>({ label:r.label||"", start:r.start, end:r.end }));
-      if (Array.isArray(sj.libur)) LIBUR = sj.libur.map(l=>({ date:l.date, label:l.label||"", tipe:l.tipe||"libur", resmi:!!l.resmi }));
-      if (typeof sj.jangkar==="string" && /^\d{4}-\d{2}-\d{2}$/.test(sj.jangkar)) SETTINGS.jangkarBelumDicatat = sj.jangkar;
-      SETTINGS.jadwalDiubahPada = sj.diubahPada||0;
-      SETTINGS.liburResmiDimuat = true;
+      if ((sj.diubahPada||0) > (SETTINGS.jadwalDiubahPada||0)){
+        if (Array.isArray(sj.wfh)) SETTINGS.hariWfh = sj.wfh.slice();
+        if (Array.isArray(sj.ramadan) && sj.ramadan.length) SETTINGS.periodeRamadan = sj.ramadan.map(r=>({ label:r.label||"", start:r.start, end:r.end }));
+        if (Array.isArray(sj.libur)) LIBUR = sj.libur.map(l=>({ date:l.date, label:l.label||"", tipe:l.tipe||"libur", resmi:!!l.resmi }));
+        SETTINGS.jadwalDiubahPada = sj.diubahPada||0;
+        SETTINGS.liburResmiDimuat = true;
+      }
+      const jangkarServer = typeof sj.jangkar==="string" && /^\d{4}-\d{2}-\d{2}$/.test(sj.jangkar) && dkey(parseKey(sj.jangkar))===sj.jangkar ? sj.jangkar : "";
+      const jangkarPadaServer = isFinite(Number(sj.jangkarPada)) && Number(sj.jangkarPada)>0 ? Math.floor(Number(sj.jangkarPada)) : 0;
+      const jangkarPadaLokal = SETTINGS.jangkarDiubahPada||0;
+      if (jangkarServer && (jangkarPadaServer>jangkarPadaLokal
+          || (jangkarPadaServer===0 && jangkarPadaLokal===0 && jangkarServer!=="2027-01-01")
+          || (jangkarPadaServer===jangkarPadaLokal && jangkarPadaServer>0 && jangkarServer!==jangkarBelumDicatatK()))){
+        SETTINGS.jangkarBelumDicatat = jangkarServer;
+        SETTINGS.jangkarDiubahPada = jangkarPadaServer;
+      }
     }
+    terapkanPengaturanTarik(pull.pengaturan);
     /* Logo laporan dari server: diterapkan bila stempelnya lebih baru. */
     if (pull.logo) terapkanLogoTarik(pull.logo);
     /* Riwayat laporan dari server: digabung per bulan (butir terbaru
@@ -5830,8 +6045,10 @@ async function syncNow(opts){
     if (!opts.silent) toast("Sinkron GAS gagal: "+rep.error);
   }
   gasSyncBusy = false;
+  const fokusAkhirSinkron = tangkapFokusFormulir();
   renderAll();
   if ($("#view-set").classList.contains("active")) renderSettings();
+  pulihkanFokusFormulir(fokusAwalSinkron, fokusAkhirSinkron);
   /* Antrean dari gasAutoSync yang datang saat sinkron ini berjalan dijalankan
      sekarang — dulu panggilan itu dibuang diam-diam dan unggahan bisa hilang. */
   if (gasSyncQueued){ gasSyncQueued = false; gasAutoSync(); }
