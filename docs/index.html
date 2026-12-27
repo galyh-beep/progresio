@@ -1713,6 +1713,7 @@ function entryTags(e){
   if (e.start && e.end && !jamValid(e.start, e.end).ok) h+='<span class="chip red">⚠ Jam tidak masuk akal</span>';
   if (aksesEntry(e)==="privat") h+='<span class="chip purple">Privat</span>';
   if (e.mode==="WFH") h+='<span class="chip blue">WFH</span>';
+  if (e.mode==="Dinas Luar") h+='<span class="chip blue">Dinas Luar</span>';
   return h;
 }
 function entryRow(e, extraTag){
@@ -1873,7 +1874,21 @@ function renderWeek(){
    terakhir ini PINDAH dari tab Kalender ke sini; data LIBUR yang sama tetap
    dibaca kalender, kartu Jadwal Kemenag, dan grafik mingguan. */
 let ramadanFormIdx = null; // null = form periode tertutup · -1 = tambah baru · >=0 = indeks periode yang diubah
-function jenisLabel(tipe){ return tipe==="cuti" ? "Cuti" : tipe==="wfh" ? "WFH" : "Libur Nasional"; }
+function jenisLabel(tipe){ return tipe==="cuti" ? "Cuti" : tipe==="wfh" ? "WFH / WFA" : "Libur Nasional"; }
+/* Penanda WFH/WFA tanggal khusus (keputusan Ardian 2026-12-27, opsi A):
+   menambah penanda menawarkan penerapan ke catatan Kantor lama pada
+   tanggal/rentang itu. Hanya mode kosong/"Kantor" yang diubah; catatan
+   WFH dan Dinas Luar tidak disentuh, dan menghapus penanda TIDAK
+   membalikkan catatan yang sudah diubah. */
+let tawaranWfhLama = null; // { mulai, selesai } selama tawaran tampil
+function catatanKantorPadaRentang(mulai, selesai){
+  return ENTRIES.filter(e=> e.date>=mulai && e.date<=selesai && (!e.mode || e.mode==="Kantor"));
+}
+function terapkanWfhKeCatatanLama(mulai, selesai){
+  const sasaran = catatanKantorPadaRentang(mulai, selesai);
+  sasaran.forEach(e=>{ e.mode = "WFH"; });
+  return sasaran.length;
+}
 function renderJadwalSettings(){
   const el = $("#jadwalSetCard"); if(!el) return;
   const periods = ramadanList();
@@ -1900,11 +1915,14 @@ function renderJadwalSettings(){
   }
   /* 3 — Hari libur dan cuti */
   h += '<div class="secttl" style="margin-top:18px">Hari libur dan cuti</div>'
-    + '<p class="small muted" style="margin:0">Hari libur/cuti berwarna ungu di kalender, tanpa target jam, dan tidak dihitung hari kosong. Jenis WFH menandai hari itu sebagai hari WFH per tanggal — catatan otomatis bermode WFH, tetapi target jam tetap berlaku.</p>'
-    + '<div class="field"><label for="liburJenis">Jenis</label><select id="liburJenis"><option value="libur">Libur Nasional</option><option value="cutib">Cuti Bersama</option><option value="cutip">Cuti Pribadi</option><option value="wfh">WFH</option></select></div>'
+    + '<p class="small muted" style="margin:0">Hari libur/cuti berwarna ungu di kalender, tanpa target jam, dan tidak dihitung hari kosong. Jenis WFH / WFA menandai hari itu sebagai hari WFH per tanggal — catatan baru otomatis bermode WFH dan target jam tetap berlaku. Bila pada tanggal itu sudah ada catatan Kantor, Progresio menawarkan mengubahnya menjadi WFH.</p>'
+    + '<div class="field"><label for="liburJenis">Jenis</label><select id="liburJenis"><option value="libur">Libur Nasional</option><option value="cutib">Cuti Bersama</option><option value="cutip">Cuti Pribadi</option><option value="wfh">WFH / WFA</option></select></div>'
     + '<div class="timerow"><div class="field"><label for="liburMulai">Tanggal mulai</label><input type="date" id="liburMulai"/></div><div class="field"><label for="liburSelesai">Tanggal selesai (kosong = satu hari)</label><input type="date" id="liburSelesai"/></div></div>'
     + '<div class="field"><label for="liburLabel">Keterangan</label><input id="liburLabel" placeholder="mis. Urusan keluarga"/></div>'
     + '<button class="btn primary" id="liburAdd" type="button" style="margin-top:12px;min-height:46px;width:100%">Tambahkan</button>'
+    + (tawaranWfhLama && catatanKantorPadaRentang(tawaranWfhLama.mulai, tawaranWfhLama.selesai).length
+      ? '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--blue-bg)"><b style="font-size:15px">Ada '+catatanKantorPadaRentang(tawaranWfhLama.mulai, tawaranWfhLama.selesai).length+' catatan Kantor pada '+(tawaranWfhLama.mulai===tawaranWfhLama.selesai ? fmtTglPanjang(tawaranWfhLama.mulai) : fmtTglPanjang(tawaranWfhLama.mulai)+" s.d. "+fmtTglPanjang(tawaranWfhLama.selesai))+'.</b><p class="small muted" style="margin:4px 0 0">Ubah semuanya menjadi WFH supaya masuk Rekap WFH? Catatan yang sudah WFH atau Dinas Luar tidak diubah.</p><button class="btn primary" id="wfhLamaApply" type="button" style="margin-top:10px;min-height:46px;width:100%">Ubah '+catatanKantorPadaRentang(tawaranWfhLama.mulai, tawaranWfhLama.selesai).length+' catatan menjadi WFH</button><button class="btn plain" id="wfhLamaSkip" type="button" style="margin-top:8px;min-height:46px;width:100%">Biarkan seperti sekarang</button></div>'
+      : '')
     + '<label style="display:flex;gap:9px;align-items:center;margin-top:14px;font-size:15px;cursor:pointer"><input type="checkbox" id="liburLewat"'+(showPast?" checked":"")+' style="width:19px;height:19px;flex:none"/> Tampilkan yang sudah lewat</label>'
     + (list.length ? list.map(l=>'<div class="switchrow"><span class="grow"><b style="font-size:15px">'+fmtTglPanjang(l.date)+'</b><br/><span class="small muted">'+esc(l.label)+' · '+jenisLabel(l.tipe)+(l.resmi?' (resmi)':'')+'</span></span><button class="linkbtn" data-libur-del="'+l.date+'" style="color:var(--red)">Hapus</button></div>').join("") : '<p class="small muted" style="margin-top:10px">'+(showPast ? "Belum ada hari libur/cuti yang ditandai." : "Tidak ada entri mendatang — centang “Tampilkan yang sudah lewat” untuk melihat semuanya.")+'</p>');
   /* 4 — Awal periode pencatatan (jangkar "Belum dicatat") */
@@ -1957,7 +1975,7 @@ function renderJadwalSettings(){
   /* --- ikat libur & cuti --- */
   const lewat = el.querySelector("#liburLewat");
   if (lewat) lewat.addEventListener("change", ()=>{ SETTINGS.tampilLewat = lewat.checked; saveStore(); renderJadwalSettings(); });
-  el.querySelectorAll("[data-libur-del]").forEach(b=>b.addEventListener("click", ()=>{ LIBUR = LIBUR.filter(l=>l.date!==b.dataset.liburDel); jadwalChanged(); renderJadwalSettings(); renderCal(); toast("Penanda libur dihapus"); }));
+  el.querySelectorAll("[data-libur-del]").forEach(b=>b.addEventListener("click", ()=>{ LIBUR = LIBUR.filter(l=>l.date!==b.dataset.liburDel); tawaranWfhLama = null; jadwalChanged(); renderJadwalSettings(); renderCal(); toast("Penanda dihapus — catatan yang sudah diubah tidak dibalikkan"); }));
   el.querySelector("#liburAdd").addEventListener("click", ()=>{
     const mulai = el.querySelector("#liburMulai").value;
     const selesai = el.querySelector("#liburSelesai").value || mulai;
@@ -1974,8 +1992,27 @@ function renderJadwalSettings(){
       n++; d.setDate(d.getDate()+1);
     }
     LIBUR.sort((a,b)=> a.date<b.date?-1 : a.date>b.date?1 : 0);
+    /* Penanda WFH/WFA: tawarkan penerapan ke catatan Kantor lama pada
+       rentang itu (opsi A). Tanpa catatan Kantor, tidak ada tawaran. */
+    tawaranWfhLama = (tipe==="wfh" && catatanKantorPadaRentang(mulai, selesai).length)
+      ? { mulai, selesai } : null;
     jadwalChanged(); renderJadwalSettings(); renderCal();
-    toast(n>1 ? n+" hari ditandai sebagai "+jenisLabel(tipe).toLowerCase() : "Ditandai sebagai "+jenisLabel(tipe).toLowerCase());
+    if (tawaranWfhLama) toast("Ditandai sebagai WFH / WFA — ada catatan Kantor lama, pilih di bawah ini");
+    else toast(n>1 ? n+" hari ditandai sebagai "+jenisLabel(tipe) : "Ditandai sebagai "+jenisLabel(tipe));
+  });
+  const wfhLamaApply = el.querySelector("#wfhLamaApply");
+  if (wfhLamaApply) wfhLamaApply.addEventListener("click", ()=>{
+    const n = terapkanWfhKeCatatanLama(tawaranWfhLama.mulai, tawaranWfhLama.selesai);
+    tawaranWfhLama = null;
+    saveStore(); renderJadwalSettings(); renderAll();
+    gasAutoSync();
+    toast(n+" catatan diubah menjadi WFH");
+  });
+  const wfhLamaSkip = el.querySelector("#wfhLamaSkip");
+  if (wfhLamaSkip) wfhLamaSkip.addEventListener("click", ()=>{
+    tawaranWfhLama = null;
+    renderJadwalSettings();
+    toast("Catatan lama dibiarkan seperti sekarang");
   });
 }
 
@@ -2289,7 +2326,7 @@ function openEntry(id){
     ez.innerHTML = '<div class="card" style="margin-top:14px"><h3 style="font-size:15px;margin-bottom:2px">Ubah entri lengkap'+(jv.ok ? '' : ' <span style="color:var(--amber);font-size:12px">⚠ jam perlu diperbaiki</span>')+'</h3>'
       + '<p class="small muted" style="margin:0">Tanggal, jam, RHK, jumlah, uraian &amp; realisasi bisa diubah. Durasi dihitung ulang dari jam oleh Progresio — bukan dari teks AI.'+(jv.ok?"":' <span class="warnjam" style="color:var(--amber);font-weight:700">⚠ '+esc(jv.msg)+' pada entri ini.</span>')+'</p>'
       + '<div class="field"><label for="edDate">Tanggal</label><input type="date" id="edDate" value="'+e.date+'"/></div>'
-      + '<div class="field"><label for="edMode">Mode kerja</label><select id="edMode"><option value=""'+(e.mode==="WFH"?"":" selected")+'>Kantor</option><option value="WFH"'+(e.mode==="WFH"?" selected":"")+'>WFH</option></select></div>'
+      + '<div class="field"><label for="edMode">Mode kerja</label><select id="edMode"><option value=""'+((e.mode==="WFH"||e.mode==="Dinas Luar")?"":" selected")+'>Kantor</option><option value="WFH"'+(e.mode==="WFH"?" selected":"")+'>WFH</option><option value="Dinas Luar"'+(e.mode==="Dinas Luar"?" selected":"")+'>Dinas Luar</option></select></div>'
       + '<div class="timerow"><div class="field"><label for="edStart">Jam mulai</label><input type="time" id="edStart" value="'+(e.start?e.start.replace(".",":"):"")+'"/></div><div class="field"><label for="edEnd">Jam selesai</label><input type="time" id="edEnd" value="'+(e.end?e.end.replace(".",":"):"")+'"/></div></div>'
       + '<div class="timerow"><div class="field"><label for="edJumlah">Jumlah realisasi</label><input type="number" id="edJumlah" min="0" step="1" value="'+(e.jumlah!=null?e.jumlah:1)+'"/></div><div class="field"><label>Satuan (dari RHK)</label><input id="edSatuan" value="'+esc(e.satuan||(r?r.satuan:"")||"")+'" readonly/></div></div>'
       + '<div class="field"><label for="edUraian">Uraian pekerjaan</label><textarea id="edUraian" rows="3" data-tumbuh>'+esc(e.uraian||"")+'</textarea></div>'
